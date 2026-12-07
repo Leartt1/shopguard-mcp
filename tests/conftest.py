@@ -7,6 +7,8 @@ from shopguard.backends.base import (
     Category,
     FacetCount,
     FilterValues,
+    Order,
+    OrderLine,
     ProductDetail,
     ProductSummary,
     SearchQuery,
@@ -41,6 +43,41 @@ PRODUCTS = [
 ]
 
 
+FAKE_ORDERS: dict[str, list[Order]] = {
+    "cus_a": [
+        Order(
+            order_number="SG-900002",
+            status="shipped",
+            placed_on="2026-11-20",
+            shipped_on="2026-11-21",
+            items=[OrderLine(product_id="p-001", name="Aero Phone 12", quantity=1, unit_price=499.0)],
+            total=499.0,
+            currency="EUR",
+        ),
+        Order(
+            order_number="SG-900001",
+            status="processing",
+            placed_on="2026-11-10",
+            items=[OrderLine(product_id="p-003", name="Trail Runner", quantity=2, unit_price=89.9)],
+            total=179.8,
+            currency="EUR",
+        ),
+    ],
+    "cus_b": [
+        Order(
+            order_number="SG-900003",
+            status="delivered",
+            placed_on="2026-10-01",
+            shipped_on="2026-10-02",
+            delivered_on="2026-10-04",
+            items=[OrderLine(product_id="p-002", name="Aero Phone 12 Pro", quantity=1, unit_price=699.0)],
+            total=699.0,
+            currency="EUR",
+        ),
+    ],
+}
+
+
 class FakeBackend:
     """In-memory StoreBackend with fixed products. Records what reached it."""
 
@@ -49,6 +86,7 @@ class FakeBackend:
     def __init__(self) -> None:
         self.last_query: SearchQuery | None = None
         self.search_error: Exception | None = None
+        self.order_calls: list[tuple[str, str | None]] = []
 
     def search(self, query: SearchQuery) -> SearchResult:
         self.last_query = query
@@ -89,3 +127,11 @@ class FakeBackend:
 
     def categories(self) -> list[Category]:
         return [Category(slug="phones", name="Phones", name_sq="Telefona", product_count=2)]
+
+    def customer_orders(self, customer_id: str, order_number: str | None) -> list[Order]:
+        self.order_calls.append((customer_id, order_number))
+        orders = FAKE_ORDERS.get(customer_id, [])
+        if order_number is not None:
+            wanted = order_number.strip().upper()
+            orders = [o for o in orders if o.order_number == wanted]
+        return orders

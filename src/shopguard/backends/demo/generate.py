@@ -14,12 +14,26 @@ import sqlite3
 import tempfile
 from contextlib import closing
 from dataclasses import dataclass, field
+from datetime import date, timedelta
 from pathlib import Path
+
+from shopguard.backends.base import MAX_ORDERS, OrderStatus
 
 DEFAULT_SEED = 7
 CURRENCY = "EUR"
 
 _IN_STOCK_PROBABILITY = 0.8
+ORDER_ANCHOR = date(2026, 12, 1)
+"""Orders are dated relative to this fixed day, never to today, so the data is reproducible."""
+
+CUSTOMER_FIRST_NAMES = tuple(
+    "Arben Besa Dren Elira Fatos Gentiana Hana Ilir Jeta Kushtrim "
+    "Lule Mentor Nora Olti Pranvera Qendrim Rita Shpend Teuta Valon".split()
+)
+NO_ORDERS_CUSTOMER = "cus_0001"
+MANY_ORDERS_CUSTOMER = "cus_0002"
+_ORDER_STATUSES: tuple[OrderStatus, ...] = ("delivered", "shipped", "processing", "cancelled")
+_ORDER_WEIGHTS = (5, 2, 2, 1)
 _LINES = ("Aero", "Kestrel", "Lumen", "Orbit", "Quill", "Sable", "Talon", "Zephyr", "Vireo", "Corvid")
 
 
@@ -285,6 +299,77 @@ def generate_products(seed: int = DEFAULT_SEED) -> list[GeneratedProduct]:
     return products
 
 
+@dataclass(frozen=True)
+class GeneratedOrderLine:
+    product_id: str
+    name: str
+    quantity: int
+    unit_price_cents: int
+
+
+@dataclass(frozen=True)
+class GeneratedOrder:
+    order_number: str
+    customer_id: str
+    status: OrderStatus
+    placed_on: str
+    shipped_on: str | None
+    delivered_on: str | None
+    lines: tuple[GeneratedOrderLine, ...]
+
+    @property
+    def total_cents(self) -> int:
+        return sum(line.quantity * line.unit_price_cents for line in self.lines)
+
+
+def generate_customers() -> list[tuple[str, str]]:
+    return [(f"cus_{i:04d}", name) for i, name in enumerate(CUSTOMER_FIRST_NAMES, start=1)]
+
+
+def generate_orders(products: list[GeneratedProduct], seed: int = DEFAULT_SEED) -> list[GeneratedOrder]:
+    """Orders for the demo customers, from their own random stream so products never change.
+
+    cus_0001 has no orders, cus_0002 has more than MAX_ORDERS, all four statuses appear.
+    """
+    rng = random.Random(f"{seed}-orders")
+    orders: list[GeneratedOrder] = []
+    many_count = 0
+    for customer_id, _ in generate_customers():
+        if customer_id == NO_ORDERS_CUSTOMER:
+            continue
+        if customer_id == MANY_ORDERS_CUSTOMER:
+            count = MAX_ORDERS + 2
+        else:
+            count = rng.randint(2, 4)
+        for _ in range(count):
+            if customer_id == MANY_ORDERS_CUSTOMER:
+                status = _ORDER_STATUSES[many_count % len(_ORDER_STATUSES)]
+                many_count += 1
+            else:
+                status = rng.choices(_ORDER_STATUSES, weights=_ORDER_WEIGHTS)[0]
+            # Leave room for the shipping and delivery dates to stay on or before the anchor date.
+            earliest = {"delivered": 10, "shipped": 3}.get(status, 1)
+            placed = ORDER_ANCHOR - timedelta(days=rng.randint(earliest, 120))
+            shipped = placed + timedelta(days=rng.randint(1, 3))
+            delivered = shipped + timedelta(days=rng.randint(1, 5))
+            lines = tuple(
+                GeneratedOrderLine(p.id, p.name, rng.randint(1, 3), p.price_cents)
+                for p in rng.sample(products, rng.randint(1, 3))
+            )
+            orders.append(
+                GeneratedOrder(
+                    order_number=f"SG-{100001 + len(orders)}",
+                    customer_id=customer_id,
+                    status=status,
+                    placed_on=placed.isoformat(),
+                    shipped_on=shipped.isoformat() if status in ("shipped", "delivered") else None,
+                    delivered_on=delivered.isoformat() if status == "delivered" else None,
+                    lines=lines,
+                )
+            )
+    return orders
+
+
 _SCHEMA = """
 CREATE TABLE categories (
     slug TEXT PRIMARY KEY,
@@ -317,6 +402,28 @@ CREATE VIRTUAL TABLE products_fts USING fts5(
     id UNINDEXED, name, brand, category_text, extra_text,
     tokenize='unicode61 remove_diacritics 2'
 );
+CREATE TABLE customers (
+    id TEXT PRIMARY KEY,
+    first_name TEXT NOT NULL
+);
+CREATE TABLE orders (
+    order_number TEXT PRIMARY KEY,
+    customer_id TEXT NOT NULL,
+    status TEXT NOT NULL,
+    placed_on TEXT NOT NULL,
+    shipped_on TEXT,
+    delivered_on TEXT,
+    total_cents INTEGER NOT NULL
+);
+CREATE INDEX idx_orders_customer ON orders(customer_id);
+CREATE TABLE order_lines (
+    order_number TEXT NOT NULL,
+    product_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    quantity INTEGER NOT NULL,
+    unit_price_cents INTEGER NOT NULL
+);
+CREATE INDEX idx_order_lines_order ON order_lines(order_number);
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 """
 
@@ -328,7 +435,8 @@ def _write(conn: sqlite3.Connection, seed: int) -> None:
         "INSERT INTO categories VALUES (?, ?, ?, ?)",
         [(c.slug, c.name, c.name_sq, ",".join(c.keywords)) for c in CATEGORIES],
     )
-    for p in generate_products(seed):
+    products = generate_products(seed)
+    for p in products:
         cat = by_slug[p.category_slug]
         conn.execute(
             "INSERT INTO products VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -357,6 +465,27 @@ def _write(conn: sqlite3.Connection, seed: int) -> None:
         conn.execute(
             "INSERT INTO products_fts (id, name, brand, category_text, extra_text) VALUES (?, ?, ?, ?, ?)",
             (p.id, p.name, p.brand, category_text, " ".join(extra)),
+        )
+    conn.executemany("INSERT INTO customers VALUES (?, ?)", generate_customers())
+    for order in generate_orders(products, seed):
+        conn.execute(
+            "INSERT INTO orders VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (
+                order.order_number,
+                order.customer_id,
+                order.status,
+                order.placed_on,
+                order.shipped_on,
+                order.delivered_on,
+                order.total_cents,
+            ),
+        )
+        conn.executemany(
+            "INSERT INTO order_lines VALUES (?, ?, ?, ?, ?)",
+            [
+                (order.order_number, ln.product_id, ln.name, ln.quantity, ln.unit_price_cents)
+                for ln in order.lines
+            ],
         )
     conn.executemany("INSERT INTO meta VALUES (?, ?)", [("seed", str(seed)), ("currency", CURRENCY)])
     conn.commit()

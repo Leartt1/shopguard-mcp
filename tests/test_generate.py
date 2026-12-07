@@ -3,18 +3,29 @@ from __future__ import annotations
 import hashlib
 import sqlite3
 from contextlib import closing
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
 
 from shopguard.backends.demo import DEFAULT_SEED, build_database
-from shopguard.backends.demo.generate import CATEGORIES
+from shopguard.backends.base import MAX_ORDERS
+from shopguard.backends.demo.generate import CATEGORIES, ORDER_ANCHOR
 
 
 def content_hash(path: Path) -> str:
     digest = hashlib.sha256()
     with closing(sqlite3.connect(path)) as conn:
-        for table in ("categories", "products", "variants", "products_fts", "meta"):
+        for table in (
+            "categories",
+            "products",
+            "variants",
+            "products_fts",
+            "customers",
+            "orders",
+            "order_lines",
+            "meta",
+        ):
             digest.update(table.encode())
             for row in conn.execute(f"SELECT * FROM {table} ORDER BY rowid"):
                 digest.update(repr(row).encode())
@@ -125,3 +136,75 @@ def test_build_is_atomic_and_creates_parent(tmp_path: Path) -> None:
     build_database(target, seed=9)
     assert [p.name for p in target.parent.iterdir()] == ["demo.db"]
     assert rows(target, "SELECT value FROM meta WHERE key = 'seed'") == [("9",)]
+
+
+def product_hash(path: Path) -> str:
+    digest = hashlib.sha256()
+    with closing(sqlite3.connect(path)) as conn:
+        for table in ("categories", "products", "variants", "products_fts"):
+            digest.update(table.encode())
+            for row in conn.execute(f"SELECT * FROM {table} ORDER BY rowid"):
+                digest.update(repr(row).encode())
+    return digest.hexdigest()
+
+
+def test_product_content_is_unchanged_by_orders(db_path: Path) -> None:
+    """Product tables hash to the value they had before customers and orders existed."""
+    assert product_hash(db_path) == "175db1ae11f947510bf8f40a02c0f3b764a1df7eee6a111f33770c556fdc330d"
+
+
+def test_customers(db_path: Path) -> None:
+    got = rows(db_path, "SELECT id, first_name FROM customers ORDER BY id")
+    assert [str(r[0]) for r in got] == [f"cus_{i:04d}" for i in range(1, 21)]
+    assert all(str(r[1]).isalpha() for r in got)
+
+
+def test_order_guarantees(db_path: Path) -> None:
+    per_customer = dict(rows(db_path, "SELECT customer_id, COUNT(*) FROM orders GROUP BY customer_id"))
+    assert "cus_0001" not in per_customer
+    assert per_customer["cus_0002"] == MAX_ORDERS + 2
+    total = sum(int(v) for v in per_customer.values())
+    assert 50 <= total <= 70
+    statuses = {r[0] for r in rows(db_path, "SELECT DISTINCT status FROM orders")}
+    assert statuses == {"processing", "shipped", "delivered", "cancelled"}
+    numbers = [str(r[0]) for r in rows(db_path, "SELECT order_number FROM orders ORDER BY rowid")]
+    assert numbers == [f"SG-{100001 + i}" for i in range(len(numbers))]
+
+
+def test_order_dates_and_status_rules(db_path: Path) -> None:
+    sql = "SELECT status, placed_on, shipped_on, delivered_on FROM orders"
+    for status, placed, shipped, delivered in rows(db_path, sql):
+        placed_day = date.fromisoformat(str(placed))
+        assert ORDER_ANCHOR - timedelta(days=120) <= placed_day <= ORDER_ANCHOR
+        if status == "delivered":
+            assert shipped is not None and delivered is not None
+            assert placed_day <= date.fromisoformat(str(shipped)) <= date.fromisoformat(str(delivered))
+            assert date.fromisoformat(str(delivered)) <= ORDER_ANCHOR
+        elif status == "shipped":
+            assert shipped is not None and delivered is None
+            assert placed_day <= date.fromisoformat(str(shipped)) <= ORDER_ANCHOR
+        else:
+            assert shipped is None and delivered is None
+
+
+def test_order_lines_match_catalog_and_totals(db_path: Path) -> None:
+    bad_lines = rows(
+        db_path,
+        "SELECT l.order_number FROM order_lines l LEFT JOIN products p ON p.id = l.product_id "
+        "WHERE p.id IS NULL OR p.name != l.name OR p.price_cents != l.unit_price_cents",
+    )
+    assert bad_lines == []
+    mismatched = rows(
+        db_path,
+        "SELECT o.order_number FROM orders o WHERE o.total_cents != "
+        "(SELECT SUM(quantity * unit_price_cents) FROM order_lines l WHERE l.order_number = o.order_number)",
+    )
+    assert mismatched == []
+    line_counts = rows(db_path, "SELECT COUNT(*) FROM order_lines GROUP BY order_number")
+    assert all(1 <= int(r[0]) <= 3 for r in line_counts)
+    assert len(line_counts) == rows(db_path, "SELECT COUNT(*) FROM orders")[0][0]
+
+
+def test_customer_index_exists(db_path: Path) -> None:
+    names = {str(r[0]) for r in rows(db_path, "SELECT name FROM sqlite_master WHERE type = 'index'")}
+    assert "idx_orders_customer" in names

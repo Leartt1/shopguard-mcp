@@ -50,7 +50,7 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["shopguard"]
-known-local-folder = ["conftest"]
+known-local-folder = ["conftest", "harness"]
 
 [tool.mypy]
 python_version = "3.12"

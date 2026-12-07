@@ -11,12 +11,16 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from shopguard.backends.base import (
+    MAX_ORDERS,
     MAX_RESULTS,
     AppliedFilters,
     Category,
     FacetCount,
     FilterValues,
     InvalidFilter,
+    Order,
+    OrderLine,
+    OrderStatus,
     ProductDetail,
     ProductSummary,
     SearchQuery,
@@ -325,3 +329,41 @@ class DemoStore:
                 "GROUP BY c.slug ORDER BY c.rowid"
             ).fetchall()
         return [Category(slug=s, name=n, name_sq=sq, product_count=c) for s, n, sq, c in rows]
+
+    def customer_orders(self, customer_id: str, order_number: str | None) -> list[Order]:
+        sql = (
+            "SELECT order_number, status, placed_on, shipped_on, delivered_on, total_cents "
+            "FROM orders WHERE customer_id = ?"
+        )
+        params: list[object] = [customer_id]
+        if order_number is not None:
+            sql += " AND order_number = ?"
+            params.append(order_number.strip().upper())
+        sql += " ORDER BY placed_on DESC, order_number DESC LIMIT ?"
+        params.append(MAX_ORDERS)
+        with closing(self.connect()) as conn:
+            order_rows = conn.execute(sql, params).fetchall()
+            orders: list[Order] = []
+            for number, status, placed, shipped, delivered, total in order_rows:
+                lines = conn.execute(
+                    "SELECT product_id, name, quantity, unit_price_cents FROM order_lines "
+                    "WHERE order_number = ? ORDER BY rowid",
+                    (number,),
+                ).fetchall()
+                status_value: OrderStatus = status
+                orders.append(
+                    Order(
+                        order_number=number,
+                        status=status_value,
+                        placed_on=placed,
+                        shipped_on=shipped,
+                        delivered_on=delivered,
+                        items=[
+                            OrderLine(product_id=pid, name=n, quantity=q, unit_price=cents / 100)
+                            for pid, n, q, cents in lines
+                        ],
+                        total=total / 100,
+                        currency=self.currency,
+                    )
+                )
+        return orders

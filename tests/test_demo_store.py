@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from shopguard.backends.base import (
+    MAX_ORDERS,
     MAX_RESULTS,
     InvalidFilter,
     ProductSummary,
@@ -387,3 +388,100 @@ def test_categories(store: DemoStore) -> None:
     assert (shoes.name, shoes.name_sq) == ("Shoes", "Këpucë")
     assert cats[3].name_sq == "Televizorë"
     assert store.categories() == cats
+
+
+def customers_with_orders(path: Path) -> list[str]:
+    return [str(r[0]) for r in rows(path, "SELECT DISTINCT customer_id FROM orders ORDER BY 1")]
+
+
+def test_customer_orders_are_own_and_complete(store: DemoStore, db_path: Path) -> None:
+    for customer in customers_with_orders(db_path):
+        expected = rows(db_path, "SELECT COUNT(*) FROM orders WHERE customer_id = ?", (customer,))[0][0]
+        got = store.customer_orders(customer, None)
+        assert len(got) == min(int(str(expected)), MAX_ORDERS)
+        owned_rows = rows(db_path, "SELECT order_number FROM orders WHERE customer_id = ?", (customer,))
+        owned = {str(r[0]) for r in owned_rows}
+        assert {o.order_number for o in got} <= owned
+
+
+def test_order_of_one_customer_is_never_returned_for_another(store: DemoStore, db_path: Path) -> None:
+    customers = customers_with_orders(db_path)
+    checked = 0
+    for owner in customers:
+        for number in (o.order_number for o in store.customer_orders(owner, None)):
+            for other in customers + ["cus_0001", "cus_9999", "", "guest_abc"]:
+                if other == owner:
+                    continue
+                assert store.customer_orders(other, number) == []
+                assert number not in {o.order_number for o in store.customer_orders(other, None)}
+                checked += 1
+    assert checked > 500
+
+
+def test_order_number_lookup_is_normalised(store: DemoStore) -> None:
+    first = store.customer_orders("cus_0003", None)[0]
+    for variant in (first.order_number.lower(), f"  {first.order_number} ", first.order_number):
+        assert store.customer_orders("cus_0003", variant) == [first]
+
+
+def test_unknown_order_and_unknown_customer(store: DemoStore) -> None:
+    assert store.customer_orders("cus_0003", "SG-999999") == []
+    assert store.customer_orders("cus_0003", "") == []
+    assert store.customer_orders("cus_9999", None) == []
+    assert store.customer_orders("cus_0001", None) == []
+    assert store.customer_orders("", None) == []
+    assert store.customer_orders("cus_0003' OR '1'='1", None) == []
+    assert store.customer_orders("cus_0003", "SG-100001' OR '1'='1") == []
+
+
+def test_orders_capped_and_newest_first(store: DemoStore, db_path: Path) -> None:
+    total = rows(db_path, "SELECT COUNT(*) FROM orders WHERE customer_id = 'cus_0002'")[0][0]
+    assert total == MAX_ORDERS + 2
+    got = store.customer_orders("cus_0002", None)
+    assert len(got) == MAX_ORDERS
+    keys = [(o.placed_on, o.order_number) for o in got]
+    assert keys == sorted(keys, reverse=True)
+    newest = rows(
+        db_path,
+        "SELECT order_number FROM orders WHERE customer_id = 'cus_0002' "
+        "ORDER BY placed_on DESC, order_number DESC LIMIT 1",
+    )
+    assert got[0].order_number == newest[0][0]
+    # The two oldest orders are the ones cut off.
+    oldest = rows(
+        db_path,
+        "SELECT order_number FROM orders WHERE customer_id = 'cus_0002' "
+        "ORDER BY placed_on ASC, order_number ASC LIMIT 1",
+    )
+    assert oldest[0][0] not in {o.order_number for o in got}
+
+
+def test_order_status_and_dates(store: DemoStore, db_path: Path) -> None:
+    seen: set[str] = set()
+    for customer in customers_with_orders(db_path):
+        for order in store.customer_orders(customer, None):
+            seen.add(order.status)
+            if order.status == "delivered":
+                assert order.shipped_on is not None and order.delivered_on is not None
+            elif order.status == "shipped":
+                assert order.shipped_on is not None and order.delivered_on is None
+            else:
+                assert order.shipped_on is None and order.delivered_on is None
+            assert order.currency == "EUR"
+    assert seen == {"processing", "shipped", "delivered", "cancelled"}
+
+
+def test_order_lines_and_totals(store: DemoStore) -> None:
+    for order in store.customer_orders("cus_0003", None):
+        assert 1 <= len(order.items) <= 3
+        assert order.total == pytest.approx(sum(i.quantity * i.unit_price for i in order.items))
+        for item in order.items:
+            product = store.get_product(item.product_id)
+            assert product is not None
+            assert (product.name, product.price) == (item.name, item.unit_price)
+
+
+def test_customer_orders_is_read_only(store: DemoStore) -> None:
+    with closing(store.connect()) as conn:
+        with pytest.raises(sqlite3.OperationalError):
+            conn.execute("DELETE FROM orders")
