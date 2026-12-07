@@ -3,17 +3,17 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from mcp import Client
 
 from shopguard.backends.base import InvalidFilter
-from shopguard.server import INSTRUCTIONS, build_server
+from shopguard.server import INSTRUCTIONS
 
 from conftest import PRODUCTS, FakeBackend
+from harness import customer_client
 
 
 @pytest.mark.anyio
 async def test_search_returns_structured_content() -> None:
-    async with Client(build_server(FakeBackend())) as client:
+    async with customer_client(FakeBackend()) as client:
         result = await client.call_tool("search_products", {"text": "phone"})
     assert not result.is_error
     data: Any = result.structured_content
@@ -39,7 +39,7 @@ async def test_search_arguments_reach_backend() -> None:
         "limit": 5,
         "offset": 2,
     }
-    async with Client(build_server(backend)) as client:
+    async with customer_client(backend) as client:
         result = await client.call_tool("search_products", args)
     assert not result.is_error
     q = backend.last_query
@@ -65,7 +65,7 @@ async def test_search_arguments_reach_backend() -> None:
 )
 async def test_invalid_arguments_rejected(args: dict[str, Any]) -> None:
     backend = FakeBackend()
-    async with Client(build_server(backend)) as client:
+    async with customer_client(backend) as client:
         result = await client.call_tool("search_products", args)
     assert result.is_error
     assert backend.last_query is None
@@ -75,7 +75,7 @@ async def test_invalid_arguments_rejected(args: dict[str, Any]) -> None:
 async def test_invalid_filter_maps_to_error_code() -> None:
     backend = FakeBackend()
     backend.search_error = InvalidFilter("min_price is above max_price")
-    async with Client(build_server(backend)) as client:
+    async with customer_client(backend) as client:
         result = await client.call_tool("search_products", {"text": "x"})
     assert result.is_error
     text = result.content[0].text  # type: ignore[union-attr]
@@ -84,7 +84,7 @@ async def test_invalid_filter_maps_to_error_code() -> None:
 
 @pytest.mark.anyio
 async def test_get_product_hit() -> None:
-    async with Client(build_server(FakeBackend())) as client:
+    async with customer_client(FakeBackend()) as client:
         result = await client.call_tool("get_product", {"product_id": "p-001"})
     assert not result.is_error
     data: Any = result.structured_content
@@ -95,7 +95,7 @@ async def test_get_product_hit() -> None:
 
 @pytest.mark.anyio
 async def test_get_product_miss() -> None:
-    async with Client(build_server(FakeBackend())) as client:
+    async with customer_client(FakeBackend()) as client:
         result = await client.call_tool("get_product", {"product_id": "nope"})
     assert result.is_error
     assert "not_found" in result.content[0].text  # type: ignore[union-attr]
@@ -104,7 +104,7 @@ async def test_get_product_miss() -> None:
 @pytest.mark.anyio
 @pytest.mark.parametrize("bad", ["", "a b", "../x", "x" * 65, "p;DROP"])
 async def test_bad_product_id_rejected(bad: str) -> None:
-    async with Client(build_server(FakeBackend())) as client:
+    async with customer_client(FakeBackend()) as client:
         result = await client.call_tool("get_product", {"product_id": bad})
     assert result.is_error
     assert "not_found" not in result.content[0].text  # type: ignore[union-attr]
@@ -112,7 +112,7 @@ async def test_bad_product_id_rejected(bad: str) -> None:
 
 @pytest.mark.anyio
 async def test_get_filter_values() -> None:
-    async with Client(build_server(FakeBackend())) as client:
+    async with customer_client(FakeBackend()) as client:
         result = await client.call_tool("get_filter_values", {"category": "phones"})
     assert not result.is_error
     data: Any = result.structured_content
@@ -124,7 +124,7 @@ async def test_get_filter_values() -> None:
 async def test_unexpected_backend_error_is_hidden() -> None:
     backend = FakeBackend()
     backend.search_error = RuntimeError("secret database path /var/db")
-    async with Client(build_server(backend)) as client:
+    async with customer_client(backend) as client:
         result = await client.call_tool("search_products", {"text": "x"})
     assert result.is_error
     text = result.content[0].text  # type: ignore[union-attr]
@@ -136,8 +136,8 @@ async def test_unexpected_backend_error_is_hidden() -> None:
 @pytest.mark.anyio
 async def test_instructions_and_output_schemas() -> None:
     assert "UntrustedText" in INSTRUCTIONS
-    async with Client(build_server(FakeBackend())) as client:
+    async with customer_client(FakeBackend()) as client:
         tools = (await client.list_tools()).tools
-    assert len(tools) == 3
+    assert len(tools) == 5
     for tool in tools:
         assert tool.output_schema

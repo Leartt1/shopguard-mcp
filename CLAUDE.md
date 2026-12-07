@@ -10,14 +10,19 @@ uv sync --all-groups        # install
 uv run pytest               # tests (no model, no network needed)
 uv run mypy                 # strict type check
 uv run ruff check . && uv run ruff format --check .
-uv run shopguard            # run the server on http://127.0.0.1:8000/mcp with the demo store
+uv run shopguard serve      # run the server on http://127.0.0.1:8000/mcp with the demo store
+uv run shopguard ticket --customer cus_0003   # print a demo ticket (or --guest); send as a Bearer token
 ```
 
 ## Rules that keep the security story true
 
 - **No identity in tool schemas.** A tool never takes a customer id, store id, ticket or token as an
-  argument. Identity comes from the verified request (from week 2: the ticket), injected server-side.
-  `tests/test_tool_schemas.py` enforces this; do not weaken that test.
+  argument. Identity comes from the verified ticket, injected server-side with
+  `Annotated[Principal, Resolve(current_principal)]`. `tests/test_tool_schemas.py` enforces this over the
+  real `build_server`; do not weaken that test.
+- **Scopes are enforced in `guard.py`.** Every tool call passes ticket, scope, call cap, run, audit, in
+  that order. A new tool must be added to `TOOL_SCOPES` or it is refused (`forbidden: tool has no
+  scope`); a test checks every registered tool is listed.
 - **Read-only.** Tools never write to the store. No cart, checkout or account changes.
 - **Catalog text is untrusted.** Free text from the shop (descriptions, reviews) is returned inside an
   `UntrustedText` field, never mixed into fields the agent treats as facts.

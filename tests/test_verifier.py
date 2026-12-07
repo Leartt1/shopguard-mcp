@@ -296,3 +296,44 @@ def test_revocation_entries_expire() -> None:
     assert not revocations.is_revoked("b")
     now[0] = 200.0
     assert not revocations.is_revoked("a")
+
+
+async def test_lifetime_too_long_is_rejected(
+    sign: Callable[..., str],
+    verifier: TicketVerifier,
+    valid_claims: dict[str, Any],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.DEBUG, logger="shopguard.auth.verifier")
+    valid_claims["exp"] = NOW + 3601
+    assert await verifier.verify_token(sign(valid_claims)) is None
+    assert any("lifetime_too_long" in r.getMessage() for r in caplog.records)
+
+
+async def test_lifetime_at_the_limit_is_accepted(
+    sign: Callable[..., str],
+    verifier: TicketVerifier,
+    valid_claims: dict[str, Any],
+) -> None:
+    valid_claims["exp"] = NOW + 3600
+    assert await verifier.verify_token(sign(valid_claims)) is not None
+
+
+async def test_max_lifetime_is_configurable(
+    issuer: TicketIssuer,
+    sign: Callable[..., str],
+    valid_claims: dict[str, Any],
+) -> None:
+    strict = TicketVerifier(issuer.jwks(), issuer=ISSUER, audience=AUDIENCE, max_lifetime_seconds=300)
+    assert await strict.verify_token(sign(valid_claims)) is None
+    valid_claims["exp"] = NOW + 300
+    assert await strict.verify_token(sign(valid_claims)) is not None
+
+
+async def test_non_numeric_lifetime_claims_are_rejected(
+    sign: Callable[..., str],
+    verifier: TicketVerifier,
+    valid_claims: dict[str, Any],
+) -> None:
+    valid_claims["iat"] = "soon"
+    assert await verifier.verify_token(sign(valid_claims)) is None

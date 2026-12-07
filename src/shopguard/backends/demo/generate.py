@@ -26,9 +26,27 @@ _IN_STOCK_PROBABILITY = 0.8
 ORDER_ANCHOR = date(2026, 12, 1)
 """Orders are dated relative to this fixed day, never to today, so the data is reproducible."""
 
-CUSTOMER_FIRST_NAMES = tuple(
-    "Arben Besa Dren Elira Fatos Gentiana Hana Ilir Jeta Kushtrim "
-    "Lule Mentor Nora Olti Pranvera Qendrim Rita Shpend Teuta Valon".split()
+CUSTOMER_FIRST_NAMES = (
+    "Arben",
+    "Besa",
+    "Dren",
+    "Elira",
+    "Fatos",
+    "Gentiana",
+    "Hana",
+    "Ilir",
+    "Jeta",
+    "Kushtrim",
+    "Lule",
+    "Mentor",
+    "Nora",
+    "Olti",
+    "Pranvera",
+    "Qendrim",
+    "Rita",
+    "Shpend",
+    "Teuta",
+    "Valon",
 )
 NO_ORDERS_CUSTOMER = "cus_0001"
 MANY_ORDERS_CUSTOMER = "cus_0002"
@@ -337,10 +355,7 @@ def generate_orders(products: list[GeneratedProduct], seed: int = DEFAULT_SEED) 
     for customer_id, _ in generate_customers():
         if customer_id == NO_ORDERS_CUSTOMER:
             continue
-        if customer_id == MANY_ORDERS_CUSTOMER:
-            count = MAX_ORDERS + 2
-        else:
-            count = rng.randint(2, 4)
+        count = MAX_ORDERS + 2 if customer_id == MANY_ORDERS_CUSTOMER else rng.randint(2, 4)
         for _ in range(count):
             if customer_id == MANY_ORDERS_CUSTOMER:
                 status = _ORDER_STATUSES[many_count % len(_ORDER_STATUSES)]

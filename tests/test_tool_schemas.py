@@ -6,16 +6,13 @@ import re
 from typing import Any
 
 import pytest
-from mcp import Client
+from mcp.types import Tool
 
 from shopguard.auth.principal import ALL_SCOPES
-from shopguard.server import build_server
-from shopguard.tools.catalog import register_catalog_tools
-from shopguard.tools.compare import register_compare_tools
-from shopguard.tools.orders import register_order_tools
+from shopguard.guard import TOOL_SCOPES
 
 from conftest import FakeBackend
-from harness import StaticVerifier, access_token, authed_client, make_server
+from harness import customer_client
 
 FORBIDDEN = {
     "customer",
@@ -39,8 +36,6 @@ FORBIDDEN = {
     "email",
 }
 
-EXPECTED_TOOLS = {"search_products", "get_product", "get_filter_values"}
-
 
 def normalise(name: str) -> str:
     return re.sub(r"[^a-z0-9]", "", name.lower())
@@ -61,11 +56,14 @@ def property_names(node: Any) -> list[str]:
     return names
 
 
+async def list_real_tools() -> list[Tool]:
+    async with customer_client(FakeBackend()) as client:
+        return (await client.list_tools()).tools
+
+
 @pytest.mark.anyio
 async def test_no_identity_parameters() -> None:
-    async with Client(build_server(FakeBackend())) as client:
-        tools = (await client.list_tools()).tools
-    for tool in tools:
+    for tool in await list_real_tools():
         for name in property_names(tool.input_schema):
             assert normalise(name) not in FORBIDDEN, f"{tool.name} takes forbidden parameter {name!r}"
 
@@ -75,11 +73,13 @@ def test_checker_catches_nested_names() -> None:
     assert [normalise(n) for n in property_names(schema)] == ["a", "customerid"]
 
 
+ALL_TOOLS = {"search_products", "get_product", "get_filter_values", "get_my_orders", "compare_products"}
+
+
 @pytest.mark.anyio
 async def test_tools_are_read_only_and_described() -> None:
-    async with Client(build_server(FakeBackend())) as client:
-        tools = (await client.list_tools()).tools
-    assert {t.name for t in tools} == EXPECTED_TOOLS
+    tools = await list_real_tools()
+    assert {t.name for t in tools} == ALL_TOOLS
     for tool in tools:
         assert tool.annotations is not None
         assert tool.annotations.read_only_hint is True
@@ -88,17 +88,9 @@ async def test_tools_are_read_only_and_described() -> None:
         assert tool.description.strip()
 
 
-ALL_TOOLS = EXPECTED_TOOLS | {"get_my_orders", "compare_products"}
-
-
 @pytest.mark.anyio
 async def test_no_identity_parameters_across_all_tool_modules() -> None:
-    verifier = StaticVerifier({"t": access_token("t", subject="cus_a", scopes=sorted(ALL_SCOPES), jti="j1")})
-    server = make_server(
-        FakeBackend(), verifier, register_catalog_tools, register_order_tools, register_compare_tools
-    )
-    async with authed_client(server, "t") as client:
-        tools = (await client.list_tools()).tools
+    tools = await list_real_tools()
     assert {t.name for t in tools} == ALL_TOOLS
     for tool in tools:
         for name in property_names(tool.input_schema):
@@ -107,3 +99,11 @@ async def test_no_identity_parameters_across_all_tool_modules() -> None:
         assert tool.annotations.read_only_hint is True
         assert tool.annotations.destructive_hint is False
         assert tool.description
+
+
+@pytest.mark.anyio
+async def test_every_registered_tool_has_a_scope() -> None:
+    tools = await list_real_tools()
+    assert {t.name for t in tools} <= set(TOOL_SCOPES)
+    assert set(TOOL_SCOPES) <= {t.name for t in tools}
+    assert set(TOOL_SCOPES.values()) <= ALL_SCOPES

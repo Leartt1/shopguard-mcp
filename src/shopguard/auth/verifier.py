@@ -29,11 +29,13 @@ class TicketVerifier:
         audience: str,
         revocations: RevocationList | None = None,
         leeway_seconds: int = 5,
+        max_lifetime_seconds: int = 3600,
     ) -> None:
         self._issuer = issuer
         self._audience = audience
         self._revocations = revocations
         self._leeway = leeway_seconds
+        self._max_lifetime = max_lifetime_seconds
         self._keys: dict[str, RSAPublicKey] = {}
         for jwk in jwks.get("keys", []):
             if not isinstance(jwk, dict) or jwk.get("kty") != "RSA" or jwk.get("alg", "RS256") != "RS256":
@@ -78,6 +80,15 @@ class TicketVerifier:
             )
         except jwt.PyJWTError as exc:
             _reject(type(exc).__name__)
+            return None
+
+        try:
+            lifetime = int(claims["exp"]) - int(claims["iat"])
+        except (TypeError, ValueError):
+            _reject("bad_lifetime")
+            return None
+        if lifetime > self._max_lifetime:
+            _reject("lifetime_too_long")
             return None
 
         subject = claims["sub"]

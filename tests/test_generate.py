@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from shopguard.backends.demo import DEFAULT_SEED, build_database
 from shopguard.backends.base import MAX_ORDERS
+from shopguard.backends.demo import DEFAULT_SEED, build_database
 from shopguard.backends.demo.generate import CATEGORIES, ORDER_ANCHOR
 
 

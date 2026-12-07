@@ -6,10 +6,10 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from mcp import Client
 
 from shopguard.backends.demo import DemoStore, build_database
-from shopguard.server import build_server
+
+from harness import customer_client
 
 
 @pytest.fixture(scope="module")
@@ -22,7 +22,7 @@ def store(tmp_path_factory: pytest.TempPathFactory) -> DemoStore:
 @pytest.mark.anyio
 async def test_search_then_product_keeps_variant_promise(store: DemoStore) -> None:
     """Every product a size + stock search returns really has that size in stock."""
-    async with Client(build_server(store)) as client:
+    async with customer_client(store) as client:
         search = await client.call_tool(
             "search_products", {"category": "këpucë", "size": "44", "in_stock_only": True, "limit": 24}
         )
@@ -40,7 +40,7 @@ async def test_search_then_product_keeps_variant_promise(store: DemoStore) -> No
 
 @pytest.mark.anyio
 async def test_unknown_brand_is_reported_not_broadened(store: DemoStore) -> None:
-    async with Client(build_server(store)) as client:
+    async with customer_client(store) as client:
         result = await client.call_tool("search_products", {"category": "shoes", "brands": ["Gucci"]})
     data: Any = result.structured_content
     assert data["total"] == 0
@@ -49,7 +49,7 @@ async def test_unknown_brand_is_reported_not_broadened(store: DemoStore) -> None
 
 @pytest.mark.anyio
 async def test_filter_values_and_missing_product(store: DemoStore) -> None:
-    async with Client(build_server(store)) as client:
+    async with customer_client(store) as client:
         values = await client.call_tool("get_filter_values", {"category": "phones"})
         missing = await client.call_tool("get_product", {"product_id": "prd_9999"})
     data: Any = values.structured_content
@@ -63,7 +63,7 @@ async def test_filter_values_and_missing_product(store: DemoStore) -> None:
 @pytest.mark.anyio
 async def test_tool_calls_never_write_the_database(store: DemoStore) -> None:
     before = Path(store.path).stat().st_mtime_ns
-    async with Client(build_server(store)) as client:
+    async with customer_client(store) as client:
         await client.call_tool("search_products", {"text": "'; DROP TABLE products; --"})
         await client.call_tool("search_products", {"text": "laptop", "sort": "price_desc"})
         await client.call_tool("get_filter_values", {})

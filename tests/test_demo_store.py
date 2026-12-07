@@ -409,7 +409,7 @@ def test_order_of_one_customer_is_never_returned_for_another(store: DemoStore, d
     checked = 0
     for owner in customers:
         for number in (o.order_number for o in store.customer_orders(owner, None)):
-            for other in customers + ["cus_0001", "cus_9999", "", "guest_abc"]:
+            for other in [*customers, "cus_0001", "cus_9999", "", "guest_abc"]:
                 if other == owner:
                     continue
                 assert store.customer_orders(other, number) == []
@@ -482,6 +482,5 @@ def test_order_lines_and_totals(store: DemoStore) -> None:
 
 
 def test_customer_orders_is_read_only(store: DemoStore) -> None:
-    with closing(store.connect()) as conn:
-        with pytest.raises(sqlite3.OperationalError):
-            conn.execute("DELETE FROM orders")
+    with closing(store.connect()) as conn, pytest.raises(sqlite3.OperationalError):
+        conn.execute("DELETE FROM orders")
