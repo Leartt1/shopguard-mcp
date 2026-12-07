@@ -316,7 +316,7 @@ def test_get_product(store: DemoStore, db_path: Path) -> None:
     assert [(v.sku, v.size, v.colour, v.storage, v.in_stock) for v in product.variants] == [
         (s, sz, c, st, bool(i)) for s, sz, c, st, i in stored
     ]
-    assert product.delivery_estimate == ("1–3 working days" if product.in_stock else "Out of stock")
+    assert product.delivery_estimate == ("1-3 working days" if product.in_stock else "Out of stock")
 
 
 def test_get_product_out_of_stock_and_miss(store: DemoStore, db_path: Path) -> None:

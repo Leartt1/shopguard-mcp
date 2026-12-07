@@ -26,7 +26,7 @@ jobs:
       - name: Lint
         run: uv run ruff check .
       - name: Format
-        run: uv run ruff format --check .
+        run: uv run ruff format --diff .
       - name: Types
         run: uv run mypy
       - name: Tests

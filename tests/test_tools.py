@@ -5,9 +5,10 @@ from typing import Any
 import pytest
 from mcp import Client
 
-from conftest import PRODUCTS, FakeBackend
 from shopguard.backends.base import InvalidFilter
 from shopguard.server import INSTRUCTIONS, build_server
+
+from conftest import PRODUCTS, FakeBackend
 
 
 @pytest.mark.anyio

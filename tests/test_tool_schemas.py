@@ -8,8 +8,9 @@ from typing import Any
 import pytest
 from mcp import Client
 
-from conftest import FakeBackend
 from shopguard.server import build_server
+
+from conftest import FakeBackend
 
 FORBIDDEN = {
     "customer",

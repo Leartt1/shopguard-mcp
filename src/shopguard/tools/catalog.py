@@ -6,7 +6,7 @@ tool signatures at runtime to build the input schemas.
 
 import logging
 from collections.abc import Callable
-from typing import Annotated, TypeVar
+from typing import Annotated
 
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
@@ -33,10 +33,7 @@ READ_ONLY = ToolAnnotations(
     open_world_hint=False,
 )
 
-T = TypeVar("T")
-
-
-def _guarded(call: Callable[[], T]) -> T:
+def _guarded[T](call: Callable[[], T]) -> T:
     """Run a backend call. Unexpected failures become a generic error without internal detail."""
     try:
         return call()

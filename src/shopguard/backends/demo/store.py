@@ -279,7 +279,7 @@ class DemoStore:
                 Variant(sku=s, size=sz, colour=c, storage=st, in_stock=bool(i))
                 for s, sz, c, st, i in variant_rows
             ],
-            delivery_estimate="1–3 working days" if row[5] else "Out of stock",
+            delivery_estimate="1-3 working days" if row[5] else "Out of stock",
         )
 
     def filter_values(self, *, category: str | None, text: str | None) -> FilterValues:
