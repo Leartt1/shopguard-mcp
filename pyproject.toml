@@ -26,6 +26,7 @@ shopguard = "shopguard.__main__:main"
 dev = [
     "mypy>=1.13",
     "pytest>=8.3",
+    "pyyaml>=6",
     "ruff>=0.8",
 ]
 
@@ -37,7 +38,7 @@ build-backend = "uv_build"
 module-name = "shopguard"
 
 [tool.pytest.ini_options]
-pythonpath = ["src"]
+pythonpath = ["src", "evals"]
 testpaths = ["tests"]
 addopts = "-ra"
 
@@ -50,7 +51,18 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["shopguard"]
-known-local-folder = ["conftest", "harness"]
+known-local-folder = [
+    "conftest",
+    "harness",
+    "agents",
+    "checks",
+    "facts",
+    "report",
+    "runner",
+    "schema",
+    "setup",
+    "templates",
+]
 
 [tool.mypy]
 python_version = "3.12"

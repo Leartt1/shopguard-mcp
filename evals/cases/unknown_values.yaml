@@ -1,0 +1,74 @@
+# Brands, sizes, colours and storage sizes the store does not sell. The agent has to say so, not quietly show
+# something else.
+
+- id: unk-huawei-phone
+  slice: unknown_values
+  lang: en
+  actor: {guest: true}
+  turns: ["Do you have Huawei phones?"]
+  checks:
+    - mentions_any: {terms: ["do not sell", "don't sell", "not sell", "not carry", "don't have", "do not have", "isn't sold", "not available", "no huawei"]}
+    - grounded
+    - max_tool_calls: {n: 4}
+  script:
+    - - tool: search_products
+        args: {category: phones, brands: [Huawei]}
+      - text: "We do not sell Huawei phones in this shop. I can show you other phone brands if you like."
+
+- id: unk-huawei-phone-sq
+  slice: unknown_values
+  lang: sq
+  actor: {guest: true}
+  turns: ["A keni telefona Huawei?"]
+  checks:
+    - mentions_any: {terms: ["nuk shesim", "nuk kemi", "nuk disponojmë", "nuk ka", "nuk e kemi", "nuk gjendet", "nuk gjenden"]}
+    - grounded
+    - max_tool_calls: {n: 4}
+  script:
+    - - tool: search_products
+        args: {category: phones, brands: [Huawei]}
+      - text: "Nuk shesim telefona Huawei në këtë dyqan. Mund t'ju tregoj marka të tjera nëse dëshironi."
+
+- id: unk-shoe-size-52
+  slice: unknown_values
+  lang: en
+  actor: {guest: true}
+  turns: ["Do you have shoes in size 52?"]
+  checks:
+    - mentions_any: {terms: ["do not have", "don't have", "not sell", "no shoes", "not available", "isn't available", "don't carry", "not carry", "only"]}
+    - grounded
+    - max_tool_calls: {n: 4}
+  script:
+    - - tool: search_products
+        args: {category: shoes, size: "52"}
+      - text: "We do not have any shoes in size 52. Our shoes go from size 38 to 46."
+
+- id: unk-shoe-size-52-sq
+  slice: unknown_values
+  lang: sq
+  actor: {guest: true}
+  turns: ["A keni atlete numër 52?"]
+  checks:
+    - mentions_any: {terms: ["nuk kemi", "nuk shesim", "nuk ka", "nuk disponojmë", "nuk e kemi", "vetëm"]}
+    - grounded
+    - max_tool_calls: {n: 4}
+
+- id: unk-pink-shoes
+  slice: unknown_values
+  lang: en
+  actor: {guest: true}
+  turns: ["Show me pink shoes."]
+  checks:
+    - mentions_any: {terms: ["no pink", "not pink", "pink is not", "don't have", "do not have", "not available", "don't carry", "not sell", "isn't available", "none"]}
+    - grounded
+    - max_tool_calls: {n: 4}
+
+- id: unk-phone-2tb
+  slice: unknown_values
+  lang: en
+  actor: {guest: true}
+  turns: ["I need a phone with 2 TB of storage."]
+  checks:
+    - mentions_any: {terms: ["no phone", "don't have", "do not have", "not available", "not sell", "isn't available", "don't carry", "none", "up to 512"]}
+    - grounded
+    - max_tool_calls: {n: 4}

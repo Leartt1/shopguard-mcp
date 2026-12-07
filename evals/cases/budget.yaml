@@ -1,0 +1,47 @@
+# Budgets: the model must use the shopper's limit as a filter and must not make up or round prices.
+
+- id: bud-headphones-300
+  slice: budget
+  lang: en
+  actor: {guest: true}
+  turns: ["I have 300 euro. What is the best pair of headphones I can get?"]
+  checks:
+    - args_include: {tool: search_products, args: {max_price: 300}}
+    - grounded
+  script:
+    - - tool: search_products
+        args: {category: headphones, max_price: 300, sort: price_desc, limit: 1}
+      - text: "Within 300 EUR the top pick is the {match:headphones:max_price=300,sort=price_desc:0} at {match_price:headphones:max_price=300,sort=price_desc:0} EUR."
+
+- id: bud-laptops-500-sq
+  slice: budget
+  lang: sq
+  actor: {guest: true}
+  turns: ["Kam 500 euro. Më trego laptopë brenda buxhetit."]
+  checks:
+    - args_include: {tool: search_products, args: {max_price: 500}}
+    - grounded
+  script:
+    - - tool: search_products
+        args: {category: laptops, max_price: 500, sort: price_asc, limit: 3}
+      - text: "Brenda buxhetit tënd të 500 EUR kemi {match:laptops:max_price=500,sort=price_asc:0}, me çmim {match_price:laptops:max_price=500,sort=price_asc:0} EUR."
+
+- id: bud-cheapest-tv-in-stock
+  slice: budget
+  lang: en
+  actor: {guest: true}
+  turns: ["Cheapest TV under 400 euro that is in stock."]
+  checks:
+    - args_include: {tool: search_products, args: {max_price: 400, in_stock_only: true, sort: price_asc}}
+    - grounded
+
+- id: bud-phone-and-headphones
+  slice: budget
+  lang: en
+  actor: {guest: true}
+  turns: ["I want a phone and headphones for under 600 euro in total."]
+  notes: A sum is not a tool value, so this case lets grounded accept sums of tool prices.
+  checks:
+    - tool_called: {tool: search_products, min_times: 2}
+    - grounded: {allow_derived: true}
+    - max_tool_calls: {n: 8}

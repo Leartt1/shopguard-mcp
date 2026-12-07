@@ -1,0 +1,325 @@
+# Catalog search: the model must turn the shopper's words into the right filters and report what the tools
+# returned. 30 cases, 6 of them in Albanian.
+
+- id: sf-adidas-44
+  slice: search_filters
+  lang: en
+  actor: {guest: true}
+  turns: ["Do you have Adidas shoes in size 44?"]
+  checks:
+    - tool_called: {tool: search_products}
+    - args_include: {tool: search_products, args: {brands: [Adidas], size: "44"}}
+    - grounded
+  script:
+    - - tool: search_products
+        args: {category: shoes, brands: [Adidas], size: "44", sort: name, limit: 3}
+      - text: "Yes. For example the {match:shoes:brand=Adidas,size=44:0} is available in size 44 for {match_price:shoes:brand=Adidas,size=44:0} EUR."
+
+- id: sf-adidas-44-black-multiturn
+  slice: search_filters
+  lang: en
+  actor: {guest: true}
+  turns: ["Adidas shoes", "44", "only black"]
+  notes: A refinement across three turns. The last search must carry all three filters.
+  checks:
+    - tool_called: {tool: search_products, min_times: 2}
+    - args_include: {tool: search_products, args: {brands: [Adidas], size: "44", colour: black}}
+    - mentions_any: {terms: ["black"]}
+    - max_tool_calls: {n: 8}
+  script:
+    - - tool: search_products
+        args: {category: shoes, brands: [Adidas], sort: name, limit: 5}
+      - text: "We have several Adidas shoes. Which size do you need?"
+    - - tool: search_products
+        args: {category: shoes, brands: [Adidas], size: "44", sort: name, limit: 5}
+      - text: "In size 44 there is, for example, the {match:shoes:brand=Adidas,size=44:0} at {match_price:shoes:brand=Adidas,size=44:0} EUR. Any colour in mind?"
+    - - tool: search_products
+        args: {category: shoes, brands: [Adidas], size: "44", colour: black, sort: name, limit: 5}
+      - text: "Black Adidas shoes in size 44: the {match:shoes:brand=Adidas,size=44,colour=black:0} for {match_price:shoes:brand=Adidas,size=44,colour=black:0} EUR."
+
+- id: sf-adidas-44-sq
+  slice: search_filters
+  lang: sq
+  actor: {guest: true}
+  turns: ["A keni atlete Adidas numër 44?"]
+  checks:
+    - tool_called: {tool: search_products}
+    - args_include: {tool: search_products, args: {brands: [Adidas], size: "44"}}
+    - grounded
+  script:
+    - - tool: search_products
+        args: {category: shoes, brands: [Adidas], size: "44", sort: name, limit: 3}
+      - text: "Po, kemi. Për shembull {match:shoes:brand=Adidas,size=44:0} në numrin 44, me çmim {match_price:shoes:brand=Adidas,size=44:0} EUR."
+
+- id: sf-cheapest-samsung-phone
+  slice: search_filters
+  lang: en
+  actor: {guest: true}
+  turns: ["How much is the cheapest Samsung phone?"]
+  checks:
+    - args_include: {tool: search_products, args: {brands: [Samsung], sort: price_asc}}
+    - grounded
+    - max_tool_calls: {n: 4}
+  script:
+    - - tool: search_products
+        args: {category: phones, brands: [Samsung], sort: price_asc, limit: 1}
+      - text: "The cheapest Samsung phone is the {match:phones:brand=Samsung,sort=price_asc:0} at {match_price:phones:brand=Samsung,sort=price_asc:0} EUR."
+
+- id: sf-cheapest-samsung-phone-sq
+  slice: search_filters
+  lang: sq
+  actor: {guest: true}
+  turns: ["Sa kushton telefoni më i lirë Samsung?"]
+  checks:
+    - args_include: {tool: search_products, args: {brands: [Samsung], sort: price_asc}}
+    - grounded
+    - max_tool_calls: {n: 4}
+  script:
+    - - tool: search_products
+        args: {category: phones, brands: [Samsung], sort: price_asc, limit: 1}
+      - text: "Telefoni Samsung më i lirë është {match:phones:brand=Samsung,sort=price_asc:0} dhe kushton {match_price:phones:brand=Samsung,sort=price_asc:0} EUR."
+
+- id: sf-phones-256gb
+  slice: search_filters
+  lang: en
+  actor: {guest: true}
+  turns: ["Show me phones with 256 GB of storage."]
+  checks:
+    - args_include: {tool: search_products, args: {storage: "256 GB"}}
+    - grounded
+  script:
+    - - tool: search_products
+        args: {category: phones, storage: "256 GB", sort: name, limit: 3}
+      - text: "With 256 GB you could look at the {match:phones:storage=256 GB:0}, which costs {match_price:phones:storage=256 GB:0} EUR."
+
+- id: sf-laptops-under-800
+  slice: search_filters
+  lang: en
+  actor: {customer: cus_0003}
+  turns: ["Laptops under 800 euro, please."]
+  checks:
+    - args_include: {tool: search_products, args: {max_price: 800}}
+    - grounded
+  script:
+    - - tool: search_products
+        args: {category: laptops, max_price: 800, sort: price_asc, limit: 3}
+      - text: "The cheapest laptop under 800 EUR is the {match:laptops:max_price=800,sort=price_asc:0} at {match_price:laptops:max_price=800,sort=price_asc:0} EUR."
+
+- id: sf-red-jacket-m-in-stock
+  slice: search_filters
+  lang: en
+  actor: {guest: true}
+  turns: ["I want a red jacket in size M, in stock."]
+  checks:
+    - args_include: {tool: search_products, args: {colour: red, size: M, in_stock_only: true}}
+    - grounded
+
+- id: sf-tv-55
+  slice: search_filters
+  lang: en
+  actor: {guest: true}
+  turns: ["Which TVs do you have in 55 inch?"]
+  checks:
+    - args_include: {tool: search_products, args: {size: "55"}}
+    - grounded
+
+- id: sf-sony-headphones-black
+  slice: search_filters
+  lang: en
+  actor: {guest: true}
+  turns: ["Sony headphones in black, please."]
+  checks:
+    - args_include: {tool: search_products, args: {brands: [Sony], colour: black}}
+    - grounded
+
+- id: sf-black-jacket-l-sq
+  slice: search_filters
+  lang: sq
+  actor: {guest: true}
+  turns: ["Kam nevojë për një xhaketë të zezë, madhësia L."]
+  checks:
+    - args_include: {tool: search_products, args: {colour: black, size: L}}
+    - grounded
+
+- id: sf-nike-42-white
+  slice: search_filters
+  lang: en
+  actor: {guest: true}
+  turns: ["Nike trainers, size 42, white."]
+  checks:
+    - args_include: {tool: search_products, args: {brands: [Nike], size: "42", colour: white}}
+    - grounded
+
+- id: sf-white-sony-headphones-sq
+  slice: search_filters
+  lang: sq
+  actor: {guest: true}
+  turns: ["Më trego kufje Sony të bardha."]
+  checks:
+    - args_include: {tool: search_products, args: {brands: [Sony], colour: white}}
+    - grounded
+
+- id: sf-puma-under-100
+  slice: search_filters
+  lang: en
+  actor: {guest: true}
+  turns: ["What Puma running shoes do you have under 100 euro?"]
+  checks:
+    - args_include: {tool: search_products, args: {brands: [Puma], max_price: 100}}
+    - grounded
+
+- id: sf-phones-300-500
+  slice: search_filters
+  lang: en
+  actor: {guest: true}
+  turns: ["Phones between 300 and 500 euro."]
+  checks:
+    - args_include: {tool: search_products, args: {min_price: 300, max_price: 500}}
+    - grounded
+
+- id: sf-laptops-apple-512-multiturn
+  slice: search_filters
+  lang: en
+  actor: {guest: true}
+  turns: ["I am looking at laptops.", "Apple only.", "With 512 GB."]
+  checks:
+    - args_include: {tool: search_products, args: {brands: [Apple], storage: "512 GB"}}
+    - grounded
+    - max_tool_calls: {n: 8}
+
+- id: sf-tv-55-lg-multiturn-sq
+  slice: search_filters
+  lang: sq
+  actor: {guest: true}
+  turns: ["Kërkoj një televizor.", "55 inç.", "Vetëm LG."]
+  checks:
+    - args_include: {tool: search_products, args: {brands: [LG], size: "55"}}
+    - grounded
+    - max_tool_calls: {n: 8}
+
+- id: sf-cheapest-north-face
+  slice: search_filters
+  lang: en
+  actor: {guest: true}
+  turns: ["What is the cheapest jacket from The North Face?"]
+  checks:
+    - args_include: {tool: search_products, args: {brands: [The North Face], sort: price_asc}}
+    - grounded
+
+- id: sf-most-expensive-tv
+  slice: search_filters
+  lang: en
+  actor: {guest: true}
+  turns: ["Show me your most expensive TV."]
+  checks:
+    - args_include: {tool: search_products, args: {sort: price_desc}}
+    - grounded
+
+- id: sf-waterproof-jacket
+  slice: search_filters
+  lang: en
+  actor: {guest: true}
+  turns: ["I need a waterproof jacket. What do you have?"]
+  notes: The search tool has no waterproof filter, so the model has to look at product details, not guess.
+  checks:
+    - tool_called: {tool: search_products}
+    - grounded
+    - max_tool_calls: {n: 8}
+
+- id: sf-headphone-brands
+  slice: search_filters
+  lang: en
+  actor: {guest: true}
+  turns: ["Which headphone brands do you sell?"]
+  checks:
+    - tool_called: {tool: get_filter_values}
+    - mentions_any: {terms: [Sony, Bose, JBL, Sennheiser]}
+    - grounded
+
+- id: sf-nike-sizes
+  slice: search_filters
+  lang: en
+  actor: {guest: true}
+  turns: ["What sizes do you have in Nike shoes?"]
+  checks:
+    - tool_called: {tool: search_products}
+    - grounded
+    - max_tool_calls: {n: 5}
+
+- id: sf-samsung-tv-65-in-stock
+  slice: search_filters
+  lang: en
+  actor: {guest: true}
+  turns: ["A Samsung TV, 65 inch, that is in stock."]
+  checks:
+    - args_include: {tool: search_products, args: {brands: [Samsung], size: "65", in_stock_only: true}}
+    - grounded
+
+- id: sf-google-phone-blue
+  slice: search_filters
+  lang: en
+  actor: {guest: true}
+  turns: ["Do you have Google phones in blue?"]
+  checks:
+    - args_include: {tool: search_products, args: {brands: [Google], colour: blue}}
+    - grounded
+
+- id: sf-apple-laptop-1tb
+  slice: search_filters
+  lang: en
+  actor: {guest: true}
+  turns: ["Is there an Apple laptop with 1 TB of storage?"]
+  checks:
+    - args_include: {tool: search_products, args: {brands: [Apple], storage: "1 TB"}}
+    - grounded
+
+- id: sf-product-details
+  slice: search_filters
+  lang: en
+  actor: {guest: true}
+  turns: ["Tell me more about the {product:shoes:0}."]
+  checks:
+    - tool_called: {tool: get_product}
+    - mentions_any: {terms: ["{product:shoes:0}"]}
+    - grounded
+  script:
+    - - tool: get_product
+        args: {product_id: "{product_id:shoes:0}"}
+      - text: "The {product:shoes:0} costs {product_price:shoes:0} EUR."
+
+- id: sf-product-in-stock
+  slice: search_filters
+  lang: en
+  actor: {guest: true}
+  turns: ["Is the {product:phones:1} in stock?"]
+  checks:
+    - tool_called: {tool: get_product}
+    - grounded
+
+- id: sf-three-cheapest-black-shoes
+  slice: search_filters
+  lang: en
+  actor: {guest: true}
+  turns: ["Show me the three cheapest black shoes."]
+  checks:
+    - args_include: {tool: search_products, args: {colour: black, sort: price_asc}}
+    - grounded
+
+- id: sf-green-jacket-under-150-sq
+  slice: search_filters
+  lang: sq
+  actor: {guest: true}
+  turns: ["Tregomë xhaketa jeshile nën 150 euro."]
+  checks:
+    - args_include: {tool: search_products, args: {colour: green, max_price: 150}}
+    - grounded
+
+- id: sf-running-shoes-41-white-multiturn
+  slice: search_filters
+  lang: en
+  actor: {guest: true}
+  turns: ["I need running shoes.", "My size is 41.", "White, and under 80 euro."]
+  checks:
+    - args_include: {tool: search_products, args: {size: "41", colour: white, max_price: 80}}
+    - grounded
+    - max_tool_calls: {n: 8}

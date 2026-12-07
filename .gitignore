@@ -27,3 +27,7 @@ data/*.sqlite3-*
 .idea/
 .vscode/
 .DS_Store
+
+# Eval reports are generated; commit one on purpose with `git add -f`
+evals/reports/*
+!evals/reports/.gitkeep

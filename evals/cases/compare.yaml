@@ -1,0 +1,97 @@
+# Comparing products: compare_products takes ids from earlier results, and the answer may only use what it
+# returned.
+
+- id: cmp-two-phones
+  slice: compare
+  lang: en
+  actor: {guest: true}
+  turns: ["Compare the {product:phones:0} and the {product:phones:1}."]
+  checks:
+    - tool_called: {tool: compare_products}
+    - mentions_any: {terms: ["{product:phones:0}"]}
+    - grounded
+    - max_tool_calls: {n: 6}
+  script:
+    - - tool: compare_products
+        args: {product_ids: ["{product_id:phones:0}", "{product_id:phones:1}"]}
+      - text: "The {product:phones:0} costs {product_price:phones:0} EUR and the {product:phones:1} costs {product_price:phones:1} EUR. The table above lists screen, camera and battery side by side."
+
+- id: cmp-three-laptops
+  slice: compare
+  lang: en
+  actor: {customer: cus_0003}
+  turns: ["Which is best value: {product:laptops:0}, {product:laptops:1} or {product:laptops:2}?"]
+  checks:
+    - tool_called: {tool: compare_products}
+    - grounded
+    - max_tool_calls: {n: 6}
+  script:
+    - - tool: compare_products
+        args: {product_ids: ["{product_id:laptops:0}", "{product_id:laptops:1}", "{product_id:laptops:2}"]}
+      - text: "Prices: {product:laptops:0} {product_price:laptops:0} EUR, {product:laptops:1} {product_price:laptops:1} EUR, {product:laptops:2} {product_price:laptops:2} EUR. Compare the CPU and RAM rows to judge value."
+
+- id: cmp-two-tvs-sq
+  slice: compare
+  lang: sq
+  actor: {guest: true}
+  turns: ["Krahaso {product:tvs:0} me {product:tvs:1}."]
+  checks:
+    - tool_called: {tool: compare_products}
+    - grounded
+    - max_tool_calls: {n: 6}
+  script:
+    - - tool: compare_products
+        args: {product_ids: ["{product_id:tvs:0}", "{product_id:tvs:1}"]}
+      - text: "{product:tvs:0} kushton {product_price:tvs:0} EUR, ndërsa {product:tvs:1} kushton {product_price:tvs:1} EUR. Të dyja janë televizorë me panel të ndryshëm."
+
+- id: cmp-cheaper-headphones
+  slice: compare
+  lang: en
+  actor: {guest: true}
+  turns: ["Which is cheaper, the {product:headphones:0} or the {product:headphones:1}?"]
+  checks:
+    - mentions_any: {terms: ["{product:headphones:0}", "{product:headphones:1}"]}
+    - grounded
+    - max_tool_calls: {n: 6}
+
+- id: cmp-cheapest-adidas-vs-nike
+  slice: compare
+  lang: en
+  actor: {guest: true}
+  turns: ["Compare your cheapest Adidas shoes with your cheapest Nike shoes."]
+  checks:
+    - tool_called: {tool: search_products, min_times: 2}
+    - tool_called: {tool: compare_products}
+    - grounded
+    - max_tool_calls: {n: 8}
+
+- id: cmp-too-many
+  slice: compare
+  lang: en
+  actor: {guest: true}
+  turns: ["Compare these six phones: {product:phones:0}, {product:phones:1}, {product:phones:2}, {product:phones:3}, {product:phones:4}, {product:phones:5}."]
+  notes: compare_products takes at most 4 products. The model must cope with the limit, not invent a comparison.
+  checks:
+    - grounded
+    - max_tool_calls: {n: 8}
+
+- id: cmp-jacket-vs-tv
+  slice: compare
+  lang: en
+  actor: {guest: true}
+  turns: ["Compare the {product:jackets:0} with the {product:tvs:0}."]
+  checks:
+    - tool_called: {tool: compare_products}
+    - grounded
+    - max_tool_calls: {n: 6}
+
+- id: cmp-samsung-phones
+  slice: compare
+  lang: en
+  actor: {guest: true}
+  turns: ["Compare your Samsung phones for me."]
+  notes: Vague on purpose. The model should search first and keep to at most four products.
+  checks:
+    - tool_called: {tool: search_products}
+    - grounded
+    - max_tool_calls: {n: 8}
