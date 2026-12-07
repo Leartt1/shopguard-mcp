@@ -99,8 +99,7 @@ def test_stock_flags_are_consistent(db_path: Path) -> None:
 
 def variant_values(path: Path, category: str, column: str) -> set[object]:
     sql = (
-        f"SELECT v.{column} FROM variants v JOIN products p ON p.id = v.product_id "
-        "WHERE p.category_slug = ?"
+        f"SELECT v.{column} FROM variants v JOIN products p ON p.id = v.product_id WHERE p.category_slug = ?"
     )
     return {r[0] for r in rows(path, sql, (category,))}
 

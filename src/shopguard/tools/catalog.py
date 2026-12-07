@@ -33,6 +33,7 @@ READ_ONLY = ToolAnnotations(
     open_world_hint=False,
 )
 
+
 def _guarded[T](call: Callable[[], T]) -> T:
     """Run a backend call. Unexpected failures become a generic error without internal detail."""
     try:

@@ -288,8 +288,7 @@ class DemoStore:
         with closing(self.connect()) as conn:
             matched: int = conn.execute(f"SELECT COUNT(*) FROM ({ids})", compiled.params).fetchone()[0]
             low, high = conn.execute(
-                f"SELECT MIN(p.price_cents), MAX(p.price_cents) FROM products p "
-                f"WHERE p.id IN ({ids})",
+                f"SELECT MIN(p.price_cents), MAX(p.price_cents) FROM products p WHERE p.id IN ({ids})",
                 compiled.params,
             ).fetchone()
             brands = conn.execute(
