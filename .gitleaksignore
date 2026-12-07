@@ -1,0 +1,4 @@
+# A fake, unsigned token-shaped test string (signature part is "signature-signature-signature"),
+# committed once in 8cea1a4 and replaced by a runtime-built string in the next commit. Exactly this
+# finding is ignored; any other token anywhere is still reported.
+8cea1a4d46e578c3a858c15e54e57481c4989ed8:tests/test_evals_checks.py:jwt:31
