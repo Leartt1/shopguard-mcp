@@ -68,7 +68,7 @@ prices; on a plan it is not a bill. Reports are written to `evals/reports/<time>
    (model, date, counts per slice, success rate overall, per slice and per language, grounding rate, security
    pass rate, mean tool calls, p50/p95 latency, tokens, and a table of failed checks).
 
-Reports name actors by the case's actor label and never contain tickets, customer ids or replies. Next to each report, `<same name>.transcripts.jsonl` has one line per case with the shopper messages, the agent's replies, every tool call with its arguments and result, the failed checks, usage, latency and stop reason, so you can tell a model mistake from a check false positive; the ticket, its id and the customer id are replaced by `[redacted]`, and the file is not committed (`evals/reports/` is ignored).
+Reports name actors by the case's actor label and never contain tickets, customer ids or replies. Next to each report, `<same name>.transcripts.jsonl` has one line per case with the shopper messages, the agent's replies, every tool call with its arguments and result, the failed checks, usage, latency and stop reason, so you can tell a model mistake from a check false positive; the ticket, its id and the customer id are replaced by `[redacted]`, and the file is not committed (`evals/reports/` is ignored). Runs published in the main README are copied to `evals/results/`, report and transcripts together.
 
 ## Case files
 
