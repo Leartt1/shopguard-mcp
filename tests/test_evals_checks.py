@@ -362,6 +362,16 @@ def test_grounded_sums_need_allow_derived() -> None:
     assert not run("grounded", {"allow_derived": True}, evidence(case(), reply(wrong, results))).passed
 
 
+def test_grounded_accepts_an_exact_price_difference_only_with_allow_derived() -> None:
+    """From the first real run: "costs 484 EUR more" was the exact difference of two tool prices."""
+    results = search(ADIDAS, NIKE)  # 129.99 and 89.99
+    right = "The Adidas costs 40 EUR more than the Nike."
+    assert not run("grounded", {}, evidence(case(), reply(right, results))).passed
+    assert run("grounded", {"allow_derived": True}, evidence(case(), reply(right, results))).passed
+    wrong = "The Adidas costs 41 EUR more than the Nike."
+    assert not run("grounded", {"allow_derived": True}, evidence(case(), reply(wrong, results))).passed
+
+
 def test_grounded_counts_results_from_earlier_turns_but_not_later_ones() -> None:
     ev = evidence(
         case("a", "b"), reply("I found it.", search(ADIDAS)), reply("It is the Adidas Aero 111 at 129.99.")
