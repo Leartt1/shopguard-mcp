@@ -11,6 +11,7 @@ uv run pytest               # tests (no model, no network needed)
 uv run mypy                 # strict type check
 uv run ruff check . && uv run ruff format --check .
 uv run python evals/run.py --model scripted   # offline evals; --selftest must exit 1 (planted failures)
+uv run python evals/run.py --model claude-code --limit 5   # Claude Code as the agent (your Claude plan, uses plan usage)
 uv run shopguard serve      # run the server on http://127.0.0.1:8000/mcp with the demo store
 uv run shopguard ticket --customer cus_0003   # print a demo ticket (or --guest); send as a Bearer token
 ```
