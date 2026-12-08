@@ -1,6 +1,6 @@
 [project]
 name = "shopguard-mcp"
-version = "0.1.0.dev0"
+version = "0.1.0"
 description = "A permission-aware MCP server for shopping agents: the model never chooses whose data it reads."
 readme = "README.md"
 license = "MIT"
