@@ -3,6 +3,7 @@ customer ids or replies."""
 
 from __future__ import annotations
 
+import json
 import math
 import re
 from collections.abc import Mapping, Sequence
@@ -138,6 +139,10 @@ def render_markdown(summary: Mapping[str, Any]) -> str:
     ]
     if summary.get("agent"):
         lines.append(f"- Agent: {summary['agent']}")
+    if summary.get("transcripts_file"):
+        lines.append(
+            f"- Transcripts: `{summary['transcripts_file']}` (what the agent said and every tool call)"
+        )
     if summary["model"] == "scripted":
         lines += [
             "",
@@ -201,10 +206,53 @@ def report_path(out_dir: Path, model_label: str, *, selftest: bool, now: datetim
     return out_dir / f"{stamp}-{label}{'-selftest' if selftest else ''}.md"
 
 
+def transcripts_path(report: Path) -> Path:
+    """`<stem>.transcripts.jsonl` next to the report `<stem>.md`."""
+    return report.with_suffix(".transcripts.jsonl")
+
+
+def transcript_record(result: CaseResult) -> dict[str, Any]:
+    """One case as plain data for the transcripts file. The turns were redacted when the case ran."""
+    stops = result.stop_reasons
+    return {
+        "case": result.case_id,
+        "slice": result.slice,
+        "lang": result.lang,
+        "actor": result.actor,
+        "status": result.status,
+        "passed": result.status == "passed",
+        "failed_checks": [
+            {"name": c.name, "severity": c.severity, "detail": c.detail} for c in result.failures
+        ],
+        "error": result.error or None,
+        "stop_reason": next((s for s in stops if s != "answered"), "answered") if stops else None,
+        "usage": {"input_tokens": result.usage.input_tokens, "output_tokens": result.usage.output_tokens},
+        "latency_ms": round(result.latency_ms, 1),
+        "cost_usd": result.cost_usd,
+        "turns": result.transcript,
+    }
+
+
+def write_transcripts(results: Sequence[CaseResult], path: Path) -> None:
+    """One JSON object per line, one line per case. Not ASCII-escaped, so Albanian stays readable."""
+    lines = (json.dumps(transcript_record(r), ensure_ascii=False) for r in results)
+    path.write_text("".join(f"{line}\n" for line in lines), encoding="utf-8")
+
+
 def write_report(
-    summary: Mapping[str, Any], out_dir: Path, *, selftest: bool = False, now: datetime | None = None
+    summary: Mapping[str, Any],
+    out_dir: Path,
+    *,
+    selftest: bool = False,
+    now: datetime | None = None,
+    results: Sequence[CaseResult] | None = None,
 ) -> Path:
+    """Write the Markdown report and, when `results` is given, `<stem>.transcripts.jsonl` beside it."""
     out_dir.mkdir(parents=True, exist_ok=True)
     path = report_path(out_dir, str(summary["model"]), selftest=selftest, now=now)
+    if results is not None:
+        jsonl = transcripts_path(path)
+        write_transcripts(results, jsonl)
+        summary = {**summary, "transcripts_file": jsonl.name}
     path.write_text(render_markdown(summary), encoding="utf-8")
     return path

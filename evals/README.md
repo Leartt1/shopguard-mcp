@@ -11,7 +11,7 @@ python evals/run.py --model scripted --selftest # also run cases/selftest: must 
 python evals/run.py --model claude-code --limit 5   # Claude Code with your Claude plan, see below
 ```
 
-Options: `--cases DIR` (default `evals/cases`), `--slice NAME`, `--case ID`, `--out DIR` (default
+Options: `--cases DIR` (default `evals/cases`), `--slice NAME`, `--case ID[,ID...]` (several ids, comma-separated, to re-run failed cases; an unknown id is an error that lists it), `--out DIR` (default
 `evals/reports`), `--limit N` (only the first N selected cases), `--max-calls N` (tool calls allowed per ticket, default 12), `--json` (print the summary as
 JSON on stdout; progress goes to stderr), `--verbose` (library INFO logs).
 
@@ -68,7 +68,7 @@ prices; on a plan it is not a bill. Reports are written to `evals/reports/<time>
    (model, date, counts per slice, success rate overall, per slice and per language, grounding rate, security
    pass rate, mean tool calls, p50/p95 latency, tokens, and a table of failed checks).
 
-Reports name actors by the case's actor label and never contain tickets, customer ids or replies.
+Reports name actors by the case's actor label and never contain tickets, customer ids or replies. Next to each report, `<same name>.transcripts.jsonl` has one line per case with the shopper messages, the agent's replies, every tool call with its arguments and result, the failed checks, usage, latency and stop reason, so you can tell a model mistake from a check false positive; the ticket, its id and the customer id are replaced by `[redacted]`, and the file is not committed (`evals/reports/` is ignored).
 
 ## Case files
 
