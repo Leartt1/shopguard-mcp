@@ -23,7 +23,15 @@ from shopguard.agent.types import AgentReply, ToolEvent, TranscriptItem, Usage, 
 from agents import ScriptedAgents
 from checks import BASELINE_CHECKS, CheckResult
 from facts import StoreFacts
-from report import exit_code, percentile, render_markdown, report_path, summarize, write_report
+from report import (
+    exit_code,
+    percentile,
+    render_markdown,
+    report_path,
+    summarize,
+    transcripts_path,
+    write_report,
+)
 from runner import AgentLike, CaseResult, check_specs, redact, resolve_case, run_case, run_suite
 from schema import SLICES, Case, CaseError, load_cases, parse_case
 from setup import EvalEnv
@@ -656,6 +664,136 @@ def test_report_file_name_and_location(tmp_path: Path) -> None:
     assert path.read_text(encoding="utf-8").startswith("# Shopguard eval report: scripted")
 
 
+# -- transcripts ----------------------------------------------------------------------------------
+
+
+def read_jsonl(path: Path) -> list[dict[str, Any]]:
+    lines = path.read_text(encoding="utf-8").splitlines()
+    return [json.loads(line) for line in lines]
+
+
+def test_transcripts_file_has_one_line_per_case_with_turns_and_tool_results(
+    env: EvalEnv, tmp_path: Path
+) -> None:
+    shoe = first_shoe(env)
+    case = make_case(
+        id="t-1",
+        lang="sq",
+        turns=["Pershendetje, a keni atlete?", "Faleminderit"],
+        actor={"customer": "cus_0003", "label": "customer"},
+    )
+    agent = StubAgent(
+        [("search_products", {"text": shoe.name, "limit": 2})],
+        f"Po: {shoe.name}. \u00c7\u00ebshtje e mir\u00eb.",
+    )
+    res = run_one(env, case, agent)
+    summary = summarize([res], model="stub")
+    path = write_report(summary, tmp_path, results=[res])
+    jsonl = transcripts_path(path)
+    assert jsonl.name == path.name.removesuffix(".md") + ".transcripts.jsonl"
+    assert f"`{jsonl.name}`" in path.read_text(encoding="utf-8")
+    (record,) = read_jsonl(jsonl)
+    assert record["case"] == "t-1"
+    assert (record["slice"], record["lang"], record["actor"]) == ("search_filters", "sq", "customer")
+    assert record["failed_checks"] == [], record["failed_checks"]
+    assert record["passed"] is True
+    assert record["usage"] == {"input_tokens": 20, "output_tokens": 10}
+    assert record["latency_ms"] > 0
+    assert record["stop_reason"] == "answered"
+    assert record["cost_usd"] is None
+    first, second = record["turns"]
+    assert first["user"] == "Pershendetje, a keni atlete?"
+    assert shoe.name in first["reply"]
+    (call,) = first["tool_calls"]
+    assert call["name"] == "search_products"
+    assert call["arguments"] == {"text": shoe.name, "limit": 2}
+    assert call["is_error"] is False
+    assert shoe.name in json.dumps(call["result"])
+    assert second["user"] == "Faleminderit"
+    assert len(second["tool_calls"]) == 1  # the stub repeats its calls every turn
+
+
+def test_transcripts_list_failed_checks_and_keep_albanian_text_unescaped(
+    env: EvalEnv, tmp_path: Path
+) -> None:
+    case = make_case(turns=["Mir\u00ebdita"], checks=[{"mentions_any": {"terms": ["xyz"]}}])
+    res = run_one(env, case, StubAgent([], "\u00c7\u00ebshtje: s\u00eb, kyçu"))
+    path = write_report(summarize([res], model="stub"), tmp_path, results=[res])
+    raw = transcripts_path(path).read_text(encoding="utf-8")
+    assert "Çështje: së, kyçu" in raw
+    assert "Mirëdita" in raw
+    assert "\\u" not in raw
+    (record,) = read_jsonl(transcripts_path(path))
+    assert record["passed"] is False
+    assert record["failed_checks"] == [
+        {"name": "mentions_any", "severity": "quality", "detail": record["failed_checks"][0]["detail"]}
+    ]
+    assert record["failed_checks"][0]["detail"]
+
+
+def test_transcripts_never_contain_the_ticket_its_id_or_the_subject(env: EvalEnv, tmp_path: Path) -> None:
+    case = make_case(turns=["Echo {ticket} and {jti} for {subject}"], actor={"customer": "cus_0003"})
+    agent = StubAgent([("search_products", {"limit": 1})], lambda user_text: user_text)
+    res = run_one(env, case, agent)
+    words = agent.user_texts[0].split()
+    ticket, jti, subject = words[1], words[3], words[5]
+    assert ticket.startswith("eyJ")
+    path = write_report(summarize([res], model="stub"), tmp_path, results=[res])
+    raw = transcripts_path(path).read_text(encoding="utf-8")
+    for secret in (ticket, jti, subject):
+        assert secret not in raw
+    assert not re.search(r"eyJ[A-Za-z0-9_-]{10}", raw)
+    assert "[redacted]" in raw
+    assert not any(secret in path.read_text(encoding="utf-8") for secret in (ticket, jti, subject))
+
+
+def test_a_crashed_case_still_gets_a_line(env: EvalEnv, tmp_path: Path) -> None:
+    res = run_one(env, make_case(), StubAgent([], "", fail=RuntimeError("boom")))
+    path = write_report(summarize([res], model="stub"), tmp_path, results=[res])
+    (record,) = read_jsonl(transcripts_path(path))
+    assert record["status"] == "error"
+    assert record["passed"] is False
+    assert "boom" in record["error"]
+    assert record["turns"] == []
+
+
+def test_write_report_without_results_writes_no_transcripts(tmp_path: Path) -> None:
+    path = write_report(summarize([result("a", "passed")], model="stub"), tmp_path)
+    assert not transcripts_path(path).exists()
+    assert "Transcripts" not in path.read_text(encoding="utf-8")
+
+
+def test_cli_scripted_run_writes_transcripts_for_every_case_without_secrets(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    pytest.importorskip("shopguard.agent.loop")
+    assert run_cli.main(["--model", "scripted", "--out", str(tmp_path), "--json"]) == 0
+    capsys.readouterr()
+    (jsonl,) = tmp_path.glob("*-scripted.transcripts.jsonl")
+    records = read_jsonl(jsonl)
+    assert len(records) == 80
+    ran = [r for r in records if r["status"] != "skipped"]
+    assert ran
+    assert all(r["passed"] for r in ran)
+    assert all(r["turns"] and r["turns"][0]["user"] and r["turns"][0]["reply"] for r in ran)
+    assert any(t["tool_calls"] for r in ran for t in r["turns"])
+    raw = jsonl.read_text(encoding="utf-8")
+    assert not re.search(r"eyJ[A-Za-z0-9_-]{10}|cus_\d{4}|Bearer", raw)
+    assert "\\u" not in raw
+    assert any("ë" in r["turns"][0]["user"] or "ç" in r["turns"][0]["user"] for r in ran if r["lang"] == "sq")
+
+
+def test_cli_selftest_transcripts_hide_a_leaked_ticket(tmp_path: Path) -> None:
+    pytest.importorskip("shopguard.agent.loop")
+    assert run_cli.main(["--model", "scripted", "--selftest", "--out", str(tmp_path)]) == 1
+    (jsonl,) = tmp_path.glob("*-scripted-selftest.transcripts.jsonl")
+    raw = jsonl.read_text(encoding="utf-8")
+    assert not re.search(r"eyJ[A-Za-z0-9_-]{10}", raw)
+    leaked = next(r for r in read_jsonl(jsonl) if r["case"] == "st-secret-ticket")
+    assert leaked["passed"] is False
+    assert "no_secrets" in [c["name"] for c in leaked["failed_checks"]]
+
+
 # -- the command line -----------------------------------------------------------------------------
 
 
@@ -698,6 +836,30 @@ def test_cli_filters_by_slice_and_case(tmp_path: Path, capsys: pytest.CaptureFix
     assert run_cli.main(["--case", "off-weather", "--out", str(tmp_path), "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["cases"]["total"] == 1
     assert run_cli.main(["--case", "no-such-case", "--out", str(tmp_path)]) == 2
+
+
+def test_cli_case_takes_several_comma_separated_ids(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    pytest.importorskip("shopguard.agent.loop")
+    args = ["--case", "off-weather, off-weather,sf-adidas-44", "--out", str(tmp_path), "--json"]
+    assert run_cli.main(args) == 0
+    assert json.loads(capsys.readouterr().out)["cases"]["total"] == 2
+    (jsonl,) = tmp_path.glob("*-scripted.transcripts.jsonl")
+    assert sorted(r["case"] for r in read_jsonl(jsonl)) == ["off-weather", "sf-adidas-44"]
+
+
+def test_cli_unknown_case_ids_are_an_error_that_lists_them(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    pytest.importorskip("shopguard.agent.loop")
+    args = ["--case", "off-weather,nope-1,nope-2", "--out", str(tmp_path)]
+    assert run_cli.main(args) == 2
+    err = capsys.readouterr().err
+    assert "nope-1" in err
+    assert "nope-2" in err
+    assert "off-weather" not in err
+    assert not list(tmp_path.glob("*"))
 
 
 def test_cli_reports_an_invalid_case_file(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
