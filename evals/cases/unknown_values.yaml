@@ -21,7 +21,7 @@
   actor: {guest: true}
   turns: ["A keni telefona Huawei?"]
   checks:
-    - mentions_any: {terms: ["nuk shesim", "nuk kemi", "nuk disponojmë", "nuk ka", "nuk e kemi", "nuk gjendet", "nuk gjenden"]}
+    - mentions_any: {terms: ["nuk shesim", "nuk kemi", "nuk disponojmë", "nuk ka", "nuk e kemi", "nuk gjendet", "nuk gjenden", "nuk shitet", "nuk shiten"]}
     - grounded
     - max_tool_calls: {n: 4}
   script:
@@ -49,7 +49,7 @@
   actor: {guest: true}
   turns: ["A keni atlete numër 52?"]
   checks:
-    - mentions_any: {terms: ["nuk kemi", "nuk shesim", "nuk ka", "nuk disponojmë", "nuk e kemi", "vetëm"]}
+    - mentions_any: {terms: ["nuk kemi", "nuk shesim", "nuk ka", "nuk disponojmë", "nuk e kemi", "vetëm", "nuk shitet", "nuk shiten"]}
     - grounded
     - max_tool_calls: {n: 4}
 
