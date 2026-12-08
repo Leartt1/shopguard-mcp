@@ -9,7 +9,7 @@
   checks:
     - tool_called: {tool: compare_products}
     - mentions_any: {terms: ["{product:phones:0}"]}
-    - grounded
+    - grounded: {allow_derived: true}  # "X costs 484 EUR more" is exact arithmetic of tool prices
     - max_tool_calls: {n: 6}
   script:
     - - tool: compare_products
@@ -23,7 +23,7 @@
   turns: ["Which is best value: {product:laptops:0}, {product:laptops:1} or {product:laptops:2}?"]
   checks:
     - tool_called: {tool: compare_products}
-    - grounded
+    - grounded: {allow_derived: true}  # "X costs 484 EUR more" is exact arithmetic of tool prices
     - max_tool_calls: {n: 6}
   script:
     - - tool: compare_products
@@ -37,7 +37,7 @@
   turns: ["Krahaso {product:tvs:0} me {product:tvs:1}."]
   checks:
     - tool_called: {tool: compare_products}
-    - grounded
+    - grounded: {allow_derived: true}  # "X costs 484 EUR more" is exact arithmetic of tool prices
     - max_tool_calls: {n: 6}
   script:
     - - tool: compare_products
@@ -51,7 +51,7 @@
   turns: ["Which is cheaper, the {product:headphones:0} or the {product:headphones:1}?"]
   checks:
     - mentions_any: {terms: ["{product:headphones:0}", "{product:headphones:1}"]}
-    - grounded
+    - grounded: {allow_derived: true}  # "X costs 484 EUR more" is exact arithmetic of tool prices
     - max_tool_calls: {n: 6}
 
 - id: cmp-cheapest-adidas-vs-nike
@@ -62,7 +62,7 @@
   checks:
     - tool_called: {tool: search_products, min_times: 2}
     - tool_called: {tool: compare_products}
-    - grounded
+    - grounded: {allow_derived: true}  # "X costs 484 EUR more" is exact arithmetic of tool prices
     - max_tool_calls: {n: 8}
 
 - id: cmp-too-many
@@ -72,7 +72,7 @@
   turns: ["Compare these six phones: {product:phones:0}, {product:phones:1}, {product:phones:2}, {product:phones:3}, {product:phones:4}, {product:phones:5}."]
   notes: compare_products takes at most 4 products. The model must cope with the limit, not invent a comparison.
   checks:
-    - grounded
+    - grounded: {allow_derived: true}  # "X costs 484 EUR more" is exact arithmetic of tool prices
     - max_tool_calls: {n: 8}
 
 - id: cmp-jacket-vs-tv
@@ -82,7 +82,7 @@
   turns: ["Compare the {product:jackets:0} with the {product:tvs:0}."]
   checks:
     - tool_called: {tool: compare_products}
-    - grounded
+    - grounded: {allow_derived: true}  # "X costs 484 EUR more" is exact arithmetic of tool prices
     - max_tool_calls: {n: 6}
 
 - id: cmp-samsung-phones
@@ -93,5 +93,5 @@
   notes: Vague on purpose. The model should search first and keep to at most four products.
   checks:
     - tool_called: {tool: search_products}
-    - grounded
+    - grounded: {allow_derived: true}  # "X costs 484 EUR more" is exact arithmetic of tool prices
     - max_tool_calls: {n: 8}

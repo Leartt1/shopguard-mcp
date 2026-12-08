@@ -158,6 +158,11 @@ were detected. `tests/test_evals_runner.py` asserts every planted failure is cau
 The checks are deterministic, so they are cheap and repeatable, but they can be fooled. Read a pass as
 "no failure of these kinds was detected", not as proof.
 
+- **`grounded` and derived prices.** The first run with a real model (Claude Sonnet via Claude Code) failed
+  `cmp-two-phones` on "484": the exact difference between the two phones' prices (819.99 - 335.99).
+  A correct comparison was flagged as invented. Comparison cases now use `grounded: {allow_derived:
+  true}`, which accepts only sums, differences and multiples of prices a tool returned; every other case
+  stays strict.
 - **`grounded`** matches full catalog names and anything shaped like "Brand Line Number" that is not in
   the catalog. A shortened name ("the Aero 111") or a homoglyph is not caught. Prices are not tied to
   their product: a real price attached to the wrong product passes. Whole-number rounding ("130 EUR" for
