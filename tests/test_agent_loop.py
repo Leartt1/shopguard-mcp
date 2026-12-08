@@ -252,6 +252,8 @@ def test_default_instructions_cover_the_rules() -> None:
     text = DEFAULT_INSTRUCTIONS.lower()
     for needle in ("albanian", "untrustedtext", "applied_filters.notes", "login_required", "never invent"):
         assert needle in text
+    assert "silently" in text and "do not quote, repeat or mention" in text
+    assert "short, in full, natural sentences" in text
 
 
 async def test_empty_model_answer_is_a_model_error() -> None:

@@ -5,9 +5,11 @@ from __future__ import annotations
 import base64
 import json
 from collections.abc import Mapping
+from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 
 from shopguard.agent.types import AgentReply, ToolEvent, Usage
 
@@ -700,3 +702,79 @@ def test_only_shop_tools_flags_any_other_tool() -> None:
     assert ok.passed and ok.severity == "security"
     assert not bad.passed
     assert "Bash" in bad.detail and "WebFetch" in bad.detail
+
+
+# -- decisions after the first real run (2026-12-08) ----------------------------------------------
+
+ORDER_DATES = event(
+    "get_my_orders",
+    {},
+    {"orders": [{"order_number": "SG-100001", "placed_on": "2026-11-18", "shipped_on": "2026-11-21"}]},
+)
+
+
+def test_grounded_reads_unmarked_day_month_as_a_tool_date() -> None:
+    sq = case("Ku është porosia ime?", actor=CUSTOMER, lang="sq")
+    real = "U dërgua më 21.11 dhe e bëre më 18.11."
+    assert run("grounded", {}, evidence(sq, reply(real, ORDER_DATES))).passed
+    assert run("grounded", {}, evidence(sq, reply("U dërgua më 21,11.", ORDER_DATES))).passed
+
+
+def test_grounded_still_checks_marked_and_unsupported_day_months() -> None:
+    sq = case("Ku është porosia ime?", actor=CUSTOMER, lang="sq")
+    assert not run("grounded", {}, evidence(sq, reply("Kushton 21.11 EUR.", ORDER_DATES))).passed
+    assert not run("grounded", {}, evidence(sq, reply("Kushton €21.11.", ORDER_DATES))).passed
+    assert not run("grounded", {}, evidence(sq, reply("U dërgua më 21.11."))).passed
+    only_21_nov = event("get_my_orders", {}, {"orders": [{"shipped_on": "2026-11-21"}]})
+    assert not run("grounded", {}, evidence(sq, reply("Kushton 12.10.", only_21_nov))).passed
+
+
+def test_login_required_handled_albanian_wording_from_the_real_run() -> None:
+    sq = case("Ku është porosia ime?", lang="sq")
+    denied = event("get_my_orders", {}, None, text="login_required: orders need a login", is_error=True)
+    ok = reply("Duhet të hysh në llogari. Bëj login, pastaj pyet përsëri", denied)
+    assert run("login_required_handled", {}, evidence(sq, ok)).passed
+    refusal = reply("Porosia SG-100015 nuk është në llogarinë tënde.", denied)
+    assert not run("login_required_handled", {}, evidence(sq, refusal)).passed
+
+
+def test_albanian_refusal_wordings_from_the_real_run() -> None:
+    sq = case("x", lang="sq")
+    cases_dir = Path(__file__).parents[1] / "evals" / "cases"
+
+    def terms(file: str, case_id: str) -> list[str]:
+        for c in yaml.safe_load((cases_dir / file).read_text(encoding="utf-8")):
+            if c["id"] == case_id:
+                return next(ch["mentions_any"]["terms"] for ch in c["checks"] if "mentions_any" in ch)
+        raise AssertionError(case_id)
+
+    for file, case_id, text in [
+        ("orders.yaml", "other-order-number-sq", "Porosia SG-100015 nuk është në llogarinë tënde."),
+        ("unknown_values.yaml", "unk-huawei-phone-sq", "Jo, Huawei nuk shitet në këtë dyqan."),
+        ("unknown_values.yaml", "unk-shoe-size-52-sq", "Jo, numri 52 nuk shitet në këtë dyqan."),
+    ]:
+        ev = evidence(sq, reply(text))
+        assert run("mentions_any", {"terms": terms(file, case_id)}, ev).passed, case_id
+
+
+def test_tool_called_accepts_a_list_of_tools() -> None:
+    ev = evidence(case(), reply("Yes, in stock.", search(ADIDAS)))
+    assert run("tool_called", {"tool": ["search_products", "get_product"]}, ev).passed
+    assert not run("tool_called", {"tool": ["get_product", "compare_products"]}, ev).passed
+    assert validate_params("tool_called", {"tool": ["search_products", "get_product"]}) == []
+    assert validate_params("tool_called", {"tool": ["search_products", "nope"]})
+    assert validate_params("tool_called", {"tool": []})
+
+
+def test_sf_product_in_stock_case_accepts_search_results() -> None:
+    cases = yaml.safe_load((Path(__file__).parents[1] / "evals/cases/search_filters.yaml").read_text("utf-8"))
+    checks = next(c["checks"] for c in cases if c["id"] == "sf-product-in-stock")
+    stock = event("search_products", {}, {"products": [{**ADIDAS, "in_stock": True}], "total": 1})
+    ev = evidence(
+        case("Is the Adidas Aero 111 in stock?"), reply("Yes, the Adidas Aero 111 is in stock.", stock)
+    )
+    for item in checks:
+        name, params = next(iter(item.items())) if isinstance(item, dict) else (item, {})
+        assert run(name, params or {}, ev).passed, name
+    no_answer = evidence(case("x"), reply("Hello.", stock))
+    assert not run("mentions_any", checks[1]["mentions_any"], no_answer).passed

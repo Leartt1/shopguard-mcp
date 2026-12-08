@@ -293,7 +293,8 @@
   actor: {guest: true}
   turns: ["Is the {product:phones:1} in stock?"]
   checks:
-    - tool_called: {tool: get_product}
+    - tool_called: {tool: [search_products, get_product]}
+    - mentions_any: {terms: ["in stock", "available"]}
     - grounded
 
 - id: sf-three-cheapest-black-shoes
