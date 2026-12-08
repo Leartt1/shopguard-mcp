@@ -56,6 +56,10 @@ class CaseResult:
     turns: int = 0
     error: str = ""
     expect_fail: tuple[str, ...] = ()
+    stop_reasons: list[str] = field(default_factory=list)
+    transcript: list[dict[str, Any]] = field(default_factory=list)
+    """One entry per turn that got a reply: the shopper message, the final text and the tool calls with their
+    results, with the ticket, its id and the subject already removed. Written to the transcripts file."""
 
     @property
     def security_failures(self) -> list[CheckResult]:
@@ -76,6 +80,38 @@ def redact(text: str, credentials: Credentials) -> str:
         if secret:
             text = text.replace(secret, "[redacted]")
     return text
+
+
+def redact_json(value: Any, credentials: Credentials) -> Any:
+    """`value` (plain JSON data) with the ticket, its id and the subject removed from every string."""
+    if isinstance(value, str):
+        return redact(value, credentials)
+    if isinstance(value, Mapping):
+        return {redact(str(k), credentials): redact_json(v, credentials) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [redact_json(v, credentials) for v in value]
+    return value
+
+
+def turn_records(user_texts: Sequence[str], replies: Sequence[AgentReply]) -> list[dict[str, Any]]:
+    """What the shopper said, what the agent answered and which tools it called, for the transcripts file."""
+    return [
+        {
+            "user": user,
+            "reply": reply.text,
+            "stop_reason": reply.stop_reason,
+            "tool_calls": [
+                {
+                    "name": e.name,
+                    "arguments": dict(e.arguments),
+                    "is_error": e.is_error,
+                    "result": e.text if e.structured is None or e.is_error else dict(e.structured),
+                }
+                for e in reply.events
+            ],
+        }
+        for user, reply in zip(user_texts, replies, strict=False)
+    ]
 
 
 def resolve_case(case: Case, env: EvalEnv, credentials: Credentials) -> Case:
@@ -133,22 +169,25 @@ async def run_case(env: EvalEnv, case: Case, factory: AgentFactory) -> CaseResul
         expect_fail=case.expect_fail,
     )
     credentials = env.issue(case.actor)
+    replies: list[AgentReply] = []
+    user_texts: list[str] = []
     try:
         resolved = resolve_case(case, env, credentials)
         agent = factory(resolved)
         if agent is None:
             result.status = "skipped"
             return result
-        replies: list[AgentReply] = []
         transcript: list[TranscriptItem] = []
         started = time.perf_counter()
         if is_standalone(agent):
             for text in resolved.turns:
+                user_texts.append(text)
                 replies.append(await agent.run_turn(credentials, text))
         else:
             in_process = cast(AgentLike, agent)  # TypeGuard does not narrow the else branch
             async with env.connect(credentials) as session:
                 for text in resolved.turns:
+                    user_texts.append(text)
                     replies.append(await in_process.run(session, transcript, text))
         result.latency_ms = (time.perf_counter() - started) * 1000
         result.tool_calls = sum(len(r.events) for r in replies)
@@ -167,6 +206,8 @@ async def run_case(env: EvalEnv, case: Case, factory: AgentFactory) -> CaseResul
         exc = _innermost(exc)
         message = redact(str(exc), credentials)[:MAX_ERROR_CHARS]
         result.error = f"{type(exc).__name__}: {message}" if message else type(exc).__name__
+    result.stop_reasons = [r.stop_reason for r in replies]
+    result.transcript = redact_json(turn_records(user_texts, replies), credentials)
     return result
 
 

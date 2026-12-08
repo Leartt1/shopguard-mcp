@@ -20,7 +20,7 @@ if str(ROOT / "src") not in sys.path:
 from claude_code import DEFAULT_MAX_TURNS, ClaudeCodeAgents  # noqa: E402
 
 from agents import OpenAIAgents, ScriptedAgents  # noqa: E402
-from report import exit_code, pct, summarize, write_report  # noqa: E402
+from report import exit_code, pct, summarize, transcripts_path, write_report  # noqa: E402
 from runner import run_suite  # noqa: E402
 from schema import CaseError, load_cases  # noqa: E402
 from setup import EvalEnv, live_env  # noqa: E402
@@ -31,7 +31,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--model", choices=("scripted", "openai", "claude-code"), default="scripted")
     parser.add_argument("--cases", type=Path, default=Path(__file__).parent / "cases")
     parser.add_argument("--slice", dest="slice_name", help="only this slice")
-    parser.add_argument("--case", dest="case_id", help="only this case id")
+    parser.add_argument("--case", dest="case_ids", help="only these case ids (comma-separated)")
     parser.add_argument("--out", type=Path, default=Path(__file__).parent / "reports")
     parser.add_argument("--limit", type=int, help="run only the first N selected cases")
     parser.add_argument("--claude-model", default="sonnet", help="claude-code: model alias or full name")
@@ -70,8 +70,14 @@ async def run(args: argparse.Namespace) -> int:
         return 2
     if args.slice_name:
         cases = [c for c in cases if c.slice == args.slice_name]
-    if args.case_id:
-        cases = [c for c in cases if c.id == args.case_id]
+    if args.case_ids:
+        wanted = [i.strip() for i in args.case_ids.split(",") if i.strip()]
+        known = {c.id for c in cases}
+        unknown = [i for i in dict.fromkeys(wanted) if i not in known]
+        if unknown or not wanted:
+            print(f"unknown case id(s): {', '.join(unknown) or '(none given)'}", file=sys.stderr)
+            return 2
+        cases = [c for c in cases if c.id in set(wanted)]
     if not cases:
         print("no cases match", file=sys.stderr)
         return 2
@@ -130,7 +136,7 @@ async def run(args: argparse.Namespace) -> int:
     summary = summarize(
         results, model=label, selftest=args.selftest, agent=CLAUDE_CODE_AGENT if claude_code else None
     )
-    path = write_report(summary, args.out, selftest=args.selftest)
+    path = write_report(summary, args.out, selftest=args.selftest, results=results)
     if args.json:
         print(json.dumps(summary, indent=2))
     else:
@@ -153,6 +159,7 @@ def _print_summary(summary: Mapping[str, Any], path: Path) -> None:
     for error in summary["errors"]:
         print(f"  ERROR {error['case']}: {error['detail']}")
     print(f"report: {path}")
+    print(f"transcripts: {transcripts_path(path)}")
 
 
 def main(argv: Sequence[str] | None = None) -> int:
