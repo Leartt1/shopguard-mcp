@@ -38,7 +38,7 @@ build-backend = "uv_build"
 module-name = "shopguard"
 
 [tool.pytest.ini_options]
-pythonpath = ["src", "evals"]
+pythonpath = ["src", "evals", "examples", "scripts"]
 testpaths = ["tests"]
 addopts = "-ra"
 

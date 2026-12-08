@@ -4,6 +4,10 @@
 
 A permission-aware MCP server for shopping agents: the model picks tools and arguments, the server decides whose data is read.
 
+![Terminal demo: a guest is refused orders, a customer sees only their own, identity cannot be passed as an argument, and a planted instruction comes back as untrusted data](docs/demo.svg)
+
+Real output from `examples/demo.py`, no model involved. Regenerate with `uv run python examples/demo.py | uv run python scripts/render_terminal_svg.py > docs/demo.svg`.
+
 ## Why
 
 Shopware 6.7 and other platforms ship MCP servers, but shopper-facing, per-customer scoping that the model cannot override is missing. That gap is this project's focus.
