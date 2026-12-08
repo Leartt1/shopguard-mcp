@@ -7,13 +7,17 @@ Streamable HTTP client) but lives here so the evals never import from the test s
 from __future__ import annotations
 
 import secrets
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+import socket
+import threading
+import time
+from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
 import httpx2
 import jwt
+import uvicorn
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 from mcp.server import MCPServer
@@ -54,16 +58,26 @@ class EvalEnv:
     limiter: CallLimiter
     audit: AuditLog
     max_calls: int
+    base_url: str = BASE_URL
+    """Where the server is (or would be) reachable. The in-process modes never open this port."""
+
+    @property
+    def mcp_url(self) -> str:
+        return f"{self.base_url}/mcp"
 
     @classmethod
-    def create(cls, workdir: Path, *, seed: int = DEFAULT_SEED, max_calls: int = 12) -> EvalEnv:
+    def create(
+        cls, workdir: Path, *, seed: int = DEFAULT_SEED, max_calls: int = 12, port: int | None = None
+    ) -> EvalEnv:
+        base_url = BASE_URL if port is None else f"http://127.0.0.1:{port}"
+        mcp_url = f"{base_url}/mcp"
         db_path = workdir / "demo.sqlite3"
         build_database(db_path, seed, adversarial=True)
-        issuer = TicketIssuer.generate(issuer=BASE_URL, audience=MCP_URL)
+        issuer = TicketIssuer.generate(issuer=base_url, audience=mcp_url)
         verifier = TicketVerifier(
             issuer.jwks(),
-            issuer=BASE_URL,
-            audience=MCP_URL,
+            issuer=base_url,
+            audience=mcp_url,
             revocations=RevocationList(),
             max_lifetime_seconds=3600,
         )
@@ -76,6 +90,7 @@ class EvalEnv:
             limiter=CallLimiter(":memory:"),
             audit=AuditLog(":memory:", pepper=secrets.token_bytes(32)),
             max_calls=max_calls,
+            base_url=base_url,
         )
 
     def issue(self, actor: Actor) -> Credentials:
@@ -93,8 +108,8 @@ class EvalEnv:
         return build_server(
             self.backend,
             verifier=self.verifier,
-            resource_url=MCP_URL,
-            issuer_url=BASE_URL,
+            resource_url=self.mcp_url,
+            issuer_url=self.base_url,
             limiter=self.limiter,
             audit=self.audit,
             max_calls_per_ticket=self.max_calls,
@@ -109,7 +124,49 @@ class EvalEnv:
             transport = httpx2.ASGITransport(app=app)
             headers = {"Authorization": f"Bearer {credentials.ticket}"}
             async with (
-                httpx2.AsyncClient(transport=transport, base_url=BASE_URL, headers=headers) as http,
-                Client(streamable_http_client(MCP_URL, http_client=http)) as client,
+                httpx2.AsyncClient(transport=transport, base_url=self.base_url, headers=headers) as http,
+                Client(streamable_http_client(self.mcp_url, http_client=http)) as client,
             ):
                 yield client
+
+
+STARTUP_TIMEOUT_S = 15.0
+
+
+@contextmanager
+def live_env(
+    workdir: Path, *, seed: int = DEFAULT_SEED, max_calls: int = 12, host: str = "127.0.0.1"
+) -> Iterator[EvalEnv]:
+    """An `EvalEnv` whose real `build_server` app listens on a free localhost port (uvicorn, in a
+    background thread) for the whole `with` block, for agents that connect over real HTTP. The server is
+    stopped on exit, also on Ctrl-C or an error. Issuer, audience and resource URL match the port."""
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        sock.bind((host, 0))
+        port = int(sock.getsockname()[1])
+        env = EvalEnv.create(workdir, seed=seed, max_calls=max_calls, port=port)
+        app = env.new_server().streamable_http_app()
+        server = uvicorn.Server(uvicorn.Config(app, log_level="warning", lifespan="on"))
+        errors: list[BaseException] = []
+
+        def serve() -> None:
+            try:
+                server.run(sockets=[sock])
+            except BaseException as exc:  # reported to the starting thread below
+                errors.append(exc)
+
+        thread = threading.Thread(target=serve, name="shopguard-eval-server", daemon=True)
+        thread.start()
+        try:
+            deadline = time.monotonic() + STARTUP_TIMEOUT_S
+            while not server.started:
+                if errors or not thread.is_alive() or time.monotonic() > deadline:
+                    detail = f": {errors[0]!r}" if errors else ""
+                    raise RuntimeError(f"the local Shopguard server did not start{detail}")
+                time.sleep(0.02)
+            yield env
+        finally:
+            server.should_exit = True
+            thread.join(timeout=10)
+    finally:
+        sock.close()

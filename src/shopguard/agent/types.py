@@ -102,3 +102,5 @@ class AgentReply:
     steps: int
     stop_reason: StopReason
     latency_ms: float
+    cost_usd: float | None = None
+    """Estimated cost of this reply, when the agent knows it (Claude Code reports one). Not a bill."""

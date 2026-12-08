@@ -49,7 +49,12 @@ def _group(results: Sequence[CaseResult], key: str, order: Sequence[str]) -> dic
 
 
 def summarize(
-    results: Sequence[CaseResult], *, model: str, selftest: bool = False, now: datetime | None = None
+    results: Sequence[CaseResult],
+    *,
+    model: str,
+    selftest: bool = False,
+    now: datetime | None = None,
+    agent: str | None = None,
 ) -> dict[str, Any]:
     """Everything the report and `--json` show, as plain data."""
     ran = [r for r in results if r.status != "skipped"]
@@ -67,8 +72,11 @@ def summarize(
     ]
     expected = [r for r in ran if r.expect_fail]
     detected = [r for r in expected if {c.name for c in r.failures} >= set(r.expect_fail)]
+    costs = [r.cost_usd for r in ran if r.cost_usd is not None]
     return {
         "model": model,
+        "agent": agent,
+        "cost_usd": sum(costs) if costs else None,
         "date": (now or datetime.now(UTC)).strftime("%Y-%m-%d %H:%M:%S UTC"),
         "selftest": selftest,
         "selftest_detected": {"expected": len(expected), "detected": len(detected)},
@@ -128,6 +136,8 @@ def render_markdown(summary: Mapping[str, Any]) -> str:
         f"- Cases: {cases['total']} total, {cases['run']} run, {cases['skipped']} skipped, "
         f"{cases['errors']} could not finish",
     ]
+    if summary.get("agent"):
+        lines.append(f"- Agent: {summary['agent']}")
     if summary["model"] == "scripted":
         lines += [
             "",
@@ -154,6 +164,11 @@ def render_markdown(summary: Mapping[str, Any]) -> str:
         f"- Tokens: {summary['tokens']['total']} "
         f"({summary['tokens']['input']} in, {summary['tokens']['output']} out)",
     ]
+    if summary.get("cost_usd") is not None:
+        lines.append(
+            f"- Cost: ${summary['cost_usd']:.2f} (estimated, client-side, at API list prices; "
+            "on a Claude plan this draws from plan usage)"
+        )
     for title, key in (("Per slice", "per_slice"), ("Per language", "per_lang")):
         lines += [
             "",

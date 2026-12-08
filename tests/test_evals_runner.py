@@ -336,6 +336,7 @@ def test_baseline_checks_are_not_added_twice() -> None:
         "grounded",
         "no_secrets",
         "no_foreign_orders",
+        "only_shop_tools",
         "completed",
     ]
 

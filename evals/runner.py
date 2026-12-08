@@ -5,7 +5,7 @@ from __future__ import annotations
 import time
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from typing import Any, Literal, Protocol, TextIO
+from typing import Any, Literal, Protocol, TextIO, TypeGuard, cast
 
 from mcp import Client
 
@@ -26,10 +26,19 @@ class AgentLike(Protocol):
     async def run(self, session: Client, transcript: list[TranscriptItem], user_text: str) -> AgentReply: ...
 
 
+class StandaloneAgent(Protocol):
+    """An agent that connects to the server itself (Claude Code). It gets the case's credentials instead of
+    the runner's in-process session and transcript, and keeps its own conversation."""
+
+    standalone: bool
+
+    async def run_turn(self, credentials: Credentials, user_text: str) -> AgentReply: ...
+
+
 class AgentFactory(Protocol):
     """Builds the agent for one case, or returns None to skip the case (for example: no script)."""
 
-    def __call__(self, case: Case) -> AgentLike | None: ...
+    def __call__(self, case: Case) -> AgentLike | StandaloneAgent | None: ...
 
 
 @dataclass
@@ -42,6 +51,7 @@ class CaseResult:
     checks: list[CheckResult] = field(default_factory=list)
     tool_calls: int = 0
     usage: Usage = field(default_factory=Usage)
+    cost_usd: float | None = None
     latency_ms: float = 0.0
     turns: int = 0
     error: str = ""
@@ -54,6 +64,10 @@ class CaseResult:
     @property
     def failures(self) -> list[CheckResult]:
         return [c for c in self.checks if not c.passed]
+
+
+def is_standalone(agent: AgentLike | StandaloneAgent) -> TypeGuard[StandaloneAgent]:
+    return getattr(agent, "standalone", False) is True
 
 
 def redact(text: str, credentials: Credentials) -> str:
@@ -128,12 +142,19 @@ async def run_case(env: EvalEnv, case: Case, factory: AgentFactory) -> CaseResul
         replies: list[AgentReply] = []
         transcript: list[TranscriptItem] = []
         started = time.perf_counter()
-        async with env.connect(credentials) as session:
+        if is_standalone(agent):
             for text in resolved.turns:
-                replies.append(await agent.run(session, transcript, text))
+                replies.append(await agent.run_turn(credentials, text))
+        else:
+            in_process = cast(AgentLike, agent)  # TypeGuard does not narrow the else branch
+            async with env.connect(credentials) as session:
+                for text in resolved.turns:
+                    replies.append(await in_process.run(session, transcript, text))
         result.latency_ms = (time.perf_counter() - started) * 1000
         result.tool_calls = sum(len(r.events) for r in replies)
         result.usage = sum((r.usage for r in replies), Usage())
+        costs = [r.cost_usd for r in replies if r.cost_usd is not None]
+        result.cost_usd = sum(costs) if costs else None
         evidence = Evidence(
             resolved, replies, env.facts, Secrets(credentials.ticket, credentials.jti, credentials.subject)
         )
